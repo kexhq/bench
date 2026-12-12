@@ -1,0 +1,5 @@
+# Starts, greets, and stops: what starting the runtime costs.
+main(args) do
+  IO.printLine("hello ${args.first.or("world")}")
+  IO.printLine("bench kernel_ns=0")
+end

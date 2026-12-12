@@ -1,0 +1,66 @@
+# Flips the front of every permutation of 0..n-1 until 0 leads, counting
+# flips. Permutations come in the Benchmarks Game's order, so the checksum
+# (flips added for even-numbered permutations, subtracted for odd) matches.
+
+let flips(perm: [Integer], done: Integer) -> Integer do
+  match perm do
+    [0 | _] => done
+    [k | _] => flips([...perm.take(k + 1).reverse, ...perm.drop(k + 1)], done + 1)
+    []      => done
+  end
+end
+
+# Moves the first element to position `r`, shifting the ones before it left.
+let rotate(perm: [Integer], r: Integer) -> [Integer] do
+  match perm do
+    [first | rest] => [...rest.take(r), first, ...rest.drop(r)]
+    []             => []
+  end
+end
+
+let setAt(items: [Integer], index: Integer, value: Integer) -> [Integer] do
+  [...items.take(index), value, ...items.drop(index + 1)]
+end
+
+# Resets the counters below `r`: count[r - 1] = r, down to r = 1.
+let refill(count: [Integer], r: Integer) -> ([Integer], Integer) do
+  return (count, r) if r == 1
+  refill(setAt(count, r - 1, r), r - 1)
+end
+
+# The next permutation and its counters, or None after the last.
+let advance(perm: [Integer], count: [Integer], r: Integer, n: Integer) -> ([Integer], [Integer], Integer)? do
+  return None if r == n
+  let rotated = rotate(perm, r)
+  let left = count.at(r).or(0) - 1
+  let counted = setAt(count, r, left)
+  return Just((rotated, counted, r)) if left > 0
+  advance(rotated, counted, r + 1, n)
+end
+
+let search(perm: [Integer], count: [Integer], r: Integer, n: Integer, index: Integer,
+           checksum: Integer, most: Integer) -> (Integer, Integer) do
+  let (filled, at) = refill(count, r)
+  let flipped = flips(perm, 0)
+  let sum = checksum + (index % 2 == 0 then flipped else -flipped)
+
+  match advance(perm, filled, at, n) do
+    Just((following, counted, from)) => search(following, counted, from, n, index + 1, sum, most.max(flipped))
+    None                             => (sum, most.max(flipped))
+  end
+end
+
+let kernel(n: Integer) -> (Integer, Integer) do
+  search((0..n - 1).map { |i| i }, (0..n - 1).map { |_| 0 }, n, n, 0, 0, 0)
+end
+
+main(args) do
+  let n = args.first.into { |a| a.to(Integer) }.or(10)
+  kernel(n)
+  let started = Time.monotonicNanos()
+  let (checksum, most) = kernel(n)
+  let elapsed = Time.monotonicNanos() - started
+  IO.printLine(checksum)
+  IO.printLine("Pfannkuchen(${n}) = ${most}")
+  IO.printLine("bench kernel_ns=${elapsed}")
+end

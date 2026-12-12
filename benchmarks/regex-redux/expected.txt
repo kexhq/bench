@@ -1,0 +1,10 @@
+agggtaaa|tttaccct 7
+[cgt]gggtaaa|tttaccc[acg] 27
+a[act]ggtaaa|tttacc[agt]t 56
+ag[act]gtaaa|tttac[agt]ct 26
+agg[act]taaa|ttta[agt]cct 49
+aggg[acg]aaa|ttt[cgt]ccct 33
+agggt[cgt]aa|tt[acg]accct 43
+agggta[cgt]a|t[acg]taccct 23
+agggtaa[cgt]|[acg]ttaccct 43
+472412

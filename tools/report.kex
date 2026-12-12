@@ -27,7 +27,17 @@ record Loaded do
   machine  : String
   versions : Map<String, String>
   runs     : Map<String, [Run]>
+  compiles : [CompileRun]
   failures : Integer
+end
+
+# One compile of a Kex entry. Round 0 is the session's build; the timed
+# rounds after it compile with the cache off.
+record CompileRun do
+  benchmark      : String
+  implementation : String
+  round          : Integer
+  nanos          : Integer
 end
 
 # How one implementation did in one session.
@@ -48,10 +58,12 @@ record Summary do
 end
 
 record Session do
-  loaded    : Loaded
-  reliable? : Bool
-  spread    : Float?
-  summaries : [Summary]
+  loaded         : Loaded
+  reliable?      : Bool
+  spread         : Float?
+  summaries      : [Summary]
+  compileSeconds : Stats.Estimate?   # kex@head compiling the whole suite
+  compileVsPrev  : Stats.Estimate?   # the same, over kex@prev's
 end
 
 # The implementations on the cross-language charts, in their fixed color
@@ -59,6 +71,12 @@ end
 let LANGUAGES = [("kex@head", 1), ("elixir", 2), ("ruby", 3), ("python", 4), ("node", 5), ("bun", 6)]
 let BASELINE = "erlang"
 let KEX = "kex@head"
+
+# The page's title and summary, as kex.run titles its pages ("Installation
+# | Kex"), also used for link previews.
+let TITLE = "Benchmarks | Kex"
+let DESCRIPTION = "How fast Kex is against Erlang, Elixir, Ruby, Python, Node and Bun, measured every day on the same machine."
+let CANONICAL = "https://bench.kex.run/"
 
 # A session whose control varies more than this is unreliable.
 let MAX_CONTROL_SPREAD = 0.03
@@ -93,6 +111,14 @@ let decode(name: String, document: Any) -> Loaded do
     end
     all.put(key(text(entry, "benchmark"), text(entry, "implementation")), samples)
   end
+  let compiles = items(document, "compiles").map do |entry|
+    CompileRun {
+      benchmark: text(entry, "benchmark"),
+      implementation: text(entry, "implementation"),
+      round: number(entry, "round").or(0),
+      nanos: number(entry, "nanos").or(0)
+    }
+  end
 
   Loaded {
     name: name,
@@ -101,6 +127,7 @@ let decode(name: String, document: Any) -> Loaded do
     machine: text(machine, "id"),
     versions: versions,
     runs: runs,
+    compiles: compiles,
     failures: items(document, "failures").count
   }
 end
@@ -127,8 +154,46 @@ let paired(a: [Run], b: [Run]) -> [Float] do
   end
 end
 
+let timingOf(benchmark: String) -> Suite.Timing do
+  Suite.benchmarks.find { |b| b.name == benchmark }.map(&.timing).or(Suite.KernelTime)
+end
+
+let timeName(benchmark: String) -> String do
+  match timingOf(benchmark) do
+    Suite.KernelTime  => "kernel time"
+    Suite.ProcessTime => "process time"
+  end
+end
+
+# The runs of one implementation of one benchmark. A benchmark timed by its
+# process (`startup`) puts the process time where the kernel time goes, so
+# every ratio below compares the time the benchmark is judged by.
 let runsOf(loaded: Loaded, benchmark: String, implementation: String) -> [Run] do
-  loaded.runs.get(key(benchmark, implementation)).or([])
+  let runs = loaded.runs.get(key(benchmark, implementation)).or([])
+
+  match timingOf(benchmark) do
+    Suite.KernelTime  => runs
+    Suite.ProcessTime => runs.map { |r| Run { ...r, kernelNs: r.processNs } }
+  end
+end
+
+# The time `implementation` took to compile the whole suite in each timed
+# round, by round.
+let compileTotals(loaded: Loaded, implementation: String) -> Map<Integer, Integer> do
+  let empty: Map<Integer, Integer> = {}
+  loaded.compiles
+    .filter { |c| c.implementation == implementation && c.round > 0 }
+    .reduce(empty) { |all, c| all.put(c.round, all.get(c.round, 0) + c.nanos) }
+end
+
+# Round-by-round ratios of two sets of totals, as `paired` does for runs.
+let pairedTotals(a: Map<Integer, Integer>, b: Map<Integer, Integer>) -> [Float] do
+  a.entries.reduce([]) do |all, (round, nanos)|
+    match b.get(round) do
+      Just(other) when other > 0 => [...all, nanos * 1.0 / other]
+      _                          => all
+    end
+  end
 end
 
 let row(loaded: Loaded, benchmark: String, implementation: String) -> Row do
@@ -160,11 +225,15 @@ let summarize(loaded: Loaded) -> Session do
     }
   end
 
+  let headCompiles = compileTotals(loaded, "kex@head")
+
   Session {
     loaded: loaded,
     reliable?: spread.map { |s| s <= MAX_CONTROL_SPREAD }.or(false),
     spread: spread,
-    summaries: summaries
+    summaries: summaries,
+    compileSeconds: Stats.estimate(headCompiles.values.map { |n| n / 1000000000.0 }),
+    compileVsPrev: Stats.estimate(pairedTotals(headCompiles, compileTotals(loaded, "kex@prev")))
   }
 end
 
@@ -178,8 +247,6 @@ let interval(estimate: Stats.Estimate, unit: String) -> String do
   "${fixed(estimate.value)}${unit} <span class=\"ci\">${fixed(estimate.low)}–${fixed(estimate.high)}</span>"
 end
 
-# Whether kex@head is slower or faster than kex@prev beyond the noise, in a
-# session reliable enough to say so.
 # How kex@head compares with another implementation, from the paired ratio of
 # their times: better or worse only when the whole interval says so.
 let versus(estimate: Stats.Estimate) -> (String, Chart.Tone) do
@@ -194,6 +261,8 @@ let toned(note: (String, Chart.Tone)) -> String do
   "<span class=\"tone${Chart.toneClass(tone)}\">${escape(text)}</span>"
 end
 
+# Whether kex@head is slower or faster than kex@prev beyond the noise, in a
+# session reliable enough to say so.
 let verdict(estimate: Stats.Estimate, reliable: Bool) -> String? do
   return None if !reliable
   return Just("slower") if estimate.low > 1.0 + THRESHOLD
@@ -227,7 +296,7 @@ let languageChart(sessions: [Session], benchmark: String) -> String do
   end
 
   Chart.render(Chart.Chart {
-    title: "${benchmark}: kernel time relative to Erlang, lower is faster",
+    title: "${benchmark}: ${timeName(benchmark)} relative to Erlang, lower is faster",
     labels: sessions.map { |s| s.loaded.date },
     series: series.filter { |s| !s.points.empty? },
     logScale?: true,
@@ -253,6 +322,44 @@ let prevChart(sessions: [Session], benchmark: String) -> String do
   })
 end
 
+# kex@head's time to compile every Kex entry in the suite, per session.
+let compileChart(sessions: [Session]) -> String do
+  let points = sessions.mapIndexed { |session, index| (session, index) }.reduce([]) do |all, (session, index)|
+    match session.compileSeconds do
+      Just(e) => [...all, Chart.Point { x: index, y: e.value, low: Just(e.low), high: Just(e.high),
+                                        value: "${fixed(e.value)} s", detail: "${fixed(e.low)}–${fixed(e.high)} s" }]
+      None    => all
+    end
+  end
+  return "<p class=\"empty\">No session has timed compiling yet.</p>" if points.empty?
+
+  Chart.render(Chart.Chart {
+    title: "Seconds for kex@head to compile every Kex entry, lower is faster",
+    labels: sessions.map { |s| s.loaded.date },
+    series: [Chart.Series { name: "kex@head", hue: 1, points: points }],
+    unit: " s"
+  })
+end
+
+# The same compiles against the previous day's kex, paired round by round.
+let compilePrevChart(sessions: [Session]) -> String do
+  let points = sessions.mapIndexed { |session, index| (session, index) }.reduce([]) do |all, (session, index)|
+    match session.compileVsPrev do
+      Just(e) => [...all, Chart.Point { x: index, y: e.value, low: Just(e.low), high: Just(e.high),
+                                        value: "${fixed(e.value)}×", detail: "${fixed(e.low)}–${fixed(e.high)}" }]
+      None    => all
+    end
+  end
+  return "<p class=\"empty\">No session has compiled with kex@prev yet.</p>" if points.empty?
+
+  Chart.render(Chart.Chart {
+    title: "Compiling with kex@head against the previous day's kex, above 1 is slower",
+    labels: sessions.map { |s| s.loaded.date },
+    series: [Chart.Series { name: "kex@head", hue: 1, points: points }],
+    reference: Just(1.0)
+  })
+end
+
 let table(session: Session, benchmark: String) -> String do
   let rows = summaryOf(session, benchmark).map(&.rows).or([]).map do |r|
     let kernel = r.kernelMs.map { |e| interval(e, " ms") }.or("–")
@@ -263,14 +370,20 @@ let table(session: Session, benchmark: String) -> String do
     "<tr><th scope=\"row\">${escape(r.implementation)}</th><td>${kernel}</td><td>${ratio}</td><td>${against}</td><td>${process}</td><td>${memory}</td></tr>"
   end
 
-  "<div class=\"table-scroll\"><table><thead><tr><th scope=\"col\">Implementation</th><th scope=\"col\">Kernel time (95% interval)</th><th scope=\"col\">× Erlang</th><th scope=\"col\">kex@head against it</th><th scope=\"col\">Process time</th><th scope=\"col\">Peak memory</th></tr></thead><tbody>${rows.join("")}</tbody></table></div>"
+  let measured = timeName(benchmark).capitalize
+
+  "<div class=\"table-scroll\"><table><thead><tr><th scope=\"col\">Implementation</th><th scope=\"col\">${measured} (95% interval)</th><th scope=\"col\">× Erlang</th><th scope=\"col\">kex@head against it</th><th scope=\"col\">Process time</th><th scope=\"col\">Peak memory</th></tr></thead><tbody>${rows.join("")}</tbody></table></div>"
 end
 
 let regressions(sessions: [Session]) -> String do
   let flagged = sessions.reverse.reduce([]) do |all, session|
-    session.summaries.reduce(all) do |found, summary|
-      match summary.vsPrev do
-        Just(e) => verdict(e, session.reliable?).map { |v| [...found, (session, summary.benchmark, e, v)] }.or(found)
+    let compared = [
+      ...session.summaries.map { |s| (s.benchmark, s.vsPrev) },
+      ("compiling the suite", session.compileVsPrev)
+    ]
+    compared.reduce(all) do |found, (subject, estimate)|
+      match estimate do
+        Just(e) => verdict(e, session.reliable?).map { |v| [...found, (session, subject, e, v)] }.or(found)
         None    => found
       end
     end
@@ -314,9 +427,22 @@ ${prevChart(sessions, benchmark.name)}
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>bench.kex.run</title>
-<meta name="description" content="How fast Kex is against Erlang, Elixir, Ruby, Python, Node and Bun, measured every day.">
+<title>${TITLE}</title>
+<meta name="description" content="${DESCRIPTION}">
+<link rel="canonical" href="${CANONICAL}">
 <link rel="icon" type="image/png" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="kex.run">
+<meta property="og:title" content="${TITLE}">
+<meta property="og:description" content="${DESCRIPTION}">
+<meta property="og:url" content="${CANONICAL}">
+<meta property="og:image" content="https://www.kex.run/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="${TITLE}">
+<meta name="twitter:description" content="${DESCRIPTION}">
+<meta name="twitter:image" content="https://www.kex.run/og.png">
+<meta name="theme-color" content="#fcf5e2">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300..700&family=Plus+Jakarta+Sans:wght@400..700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
@@ -341,6 +467,12 @@ ${prevChart(sessions, benchmark.name)}
 <h2>Changes in Kex</h2>
 <p>Each day, today's Kex and the previous day's run interleaved on the same machine. A change is shown when its whole 95% interval lies beyond ${percent(THRESHOLD)}%.</p>
 ${regressions(sessions)}
+</section>
+<section id="compile">
+<h2>Compile time</h2>
+<p>How long kex@head takes to compile every Kex entry in the suite, with its cache off, so each compile does all its work. Each session compiles the suite several times, in shuffled rounds alternating with the previous day's kex.</p>
+${compileChart(sessions)}
+${compilePrevChart(sessions)}
 </section>
 ${sections.join("\n")}
 </main>

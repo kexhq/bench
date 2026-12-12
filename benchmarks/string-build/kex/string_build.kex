@@ -1,0 +1,19 @@
+# Builds a text line by line, then takes it apart again.
+let kernel(count: Integer) -> [Integer] do
+  let text = (0..count - 1).map { |i| "item-${i}:${(i * i) % 1000}" }.join("\n")
+  let fields = text.lines.map { |line| line.split(":") }
+  let total = fields.reduce(0) { |sum, parts| sum + parts.at(1).into { |n| n.to(Integer) }.or(0) }
+  let named = fields.filter { |parts| parts.first.or("").contains?("99") }.count
+
+  [text.count, total, named]
+end
+
+main(args) do
+  let count = args.first.into { |a| a.to(Integer) }.or(300000)
+  kernel(count)
+  let started = Time.monotonicNanos()
+  let results = kernel(count)
+  let elapsed = Time.monotonicNanos() - started
+  results.each { |n| IO.printLine(n) }
+  IO.printLine("bench kernel_ns=${elapsed}")
+end

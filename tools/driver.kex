@@ -7,6 +7,7 @@
 #   KEX_HEAD, KEX_PREV, KEX_ANCHOR   paths to `kex` binaries (KEX_HEAD required)
 #   KEX_HEAD_SHA, KEX_PREV_SHA, ...  the commits they were built from
 #   BENCH_ROUNDS                     measured rounds, after one warmup (15)
+#   BENCH_COMPILE_ROUNDS             rounds of compiling the Kex entries (5)
 #   BENCH_SEED                       the shuffle's seed (from the clock)
 #   BENCH_MACHINE                    the machine's id in the results ("local")
 #   BENCH_ONLY                       benchmark names to run, comma-separated
@@ -42,9 +43,12 @@ record Failure do
   reason         : String
 end
 
+# One compile of a Kex entry. Round 0 is the build the runs use; the rounds
+# after it compile again with the cache off, to time the compiler.
 record Compile do
   benchmark      : String
   implementation : String
+  round          : Integer
   nanos          : Integer
 end
 
@@ -208,6 +212,15 @@ foul describeMachine -> Machine do
   Machine { id: env("BENCH_MACHINE", "local"), cpu: cpu, cores: cores, memoryMb: memoryMb, kernel: kernel }
 end
 
+# The `kex` binary a Kex implementation is built with; None for any other
+# language.
+let kexBinary(implementation: Implementation) -> String? do
+  match implementation.language do
+    KexLanguage(kex) => Just(kex)
+    _                => None
+  end
+end
+
 foul directoryFor(work: String, implementation: Implementation, benchmark: Benchmark) -> String do
   "${work}/${implementation.name}/${benchmark.name}"
 end
@@ -216,6 +229,7 @@ main do
   let work = env("BENCH_WORK", "build")
   let resultsDirectory = env("BENCH_RESULTS", "results")
   let rounds = env("BENCH_ROUNDS", "15").to(Integer).or(15)
+  let compileRounds = env("BENCH_COMPILE_ROUNDS", "5").to(Integer).or(5)
   let seed = optionalEnv("BENCH_SEED").into { |s| s.to(Integer) }.or(Time.monotonicNanos() % 1000000007)
   let only = optionalEnv("BENCH_ONLY").map { |names| names.split(",").map(&.trim) }
   let chosen = Suite.benchmarks.filter { |b| only.map { |names| names.contains?(b.name) }.or(true) }
@@ -262,7 +276,7 @@ main do
             runnable.push!((benchmark, implementation))
             if implementation.language != Erlang && implementation.language != Elixir
               compiles.push!(Compile { benchmark: benchmark.name, implementation: implementation.name,
-                                       nanos: nanos })
+                                       round: 0, nanos: nanos })
             end
           end
           Broken(why) => do
@@ -312,6 +326,40 @@ main do
                                      round: round, reason: why })
           end
         end
+      end
+    end
+  end
+
+
+  # Compile time: every Kex entry, for every kex build, compiled again in
+  # shuffled rounds, each into an empty directory with the cache off, so each
+  # compile does all its work. kex@head and kex@prev alternate within a round,
+  # so their ratio is paired the way run times are.
+  let compilable = runnable.filter do |(benchmark, implementation)|
+    benchmark.name != Suite.control.name && kexBinary(implementation).set?
+  end
+  (1..compileRounds).each do |round|
+    IO.printLine("compile round ${round} of ${compileRounds}")
+    let (order, advanced) = generator.shuffle(compilable)
+    generator = advanced
+    order.each do |(benchmark, implementation)|
+      let directory = "${work}/compile/${implementation.name}/${benchmark.name}"
+      FS.Directory.deleteAll(directory)
+      FS.Directory.create(directory)
+      match buildCommand(benchmark, implementation.language, directory) do
+        Just(command) => do
+          let uncached = Command { program: "env", args: ["KEX_CACHE=off", command.program, ...command.args] }
+          match run(uncached, false) do
+            Finished(_, _, nanos, _) => compiles.push!(Compile {
+              benchmark: benchmark.name, implementation: implementation.name, round: round, nanos: nanos
+            })
+            Broken(why) => failures.push!(Failure {
+              benchmark: benchmark.name, implementation: implementation.name, round: round,
+              reason: "compile failed: ${why}"
+            })
+          end
+        end
+        None => Void
       end
     end
   end

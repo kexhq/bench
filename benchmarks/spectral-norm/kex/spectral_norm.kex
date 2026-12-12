@@ -1,0 +1,40 @@
+# The spectral norm of the infinite matrix A, truncated to n×n, by the power
+# method: ten rounds of multiplying by AᵀA.
+
+let entry(i: Integer, j: Integer) -> Float = 1.0 / ((i + j) * (i + j + 1) / 2 + i + 1)
+
+# The product with a matrix given by its entries; each row's sum runs over j
+# in order, as the spec fixes.
+let multiply(u: [Float], matrix: Integer -> Integer -> Float) -> [Float] do
+  (0..u.count - 1).map do |i|
+    let (_, total) = u.reduce((0, 0.0)) { |(j, sum), x| (j + 1, sum + matrix(i, j) * x) }
+    total
+  end
+end
+
+let timesAtA(u: [Float]) -> [Float] do
+  let product = multiply(u) { |i, j| entry(i, j) }
+  multiply(product) { |i, j| entry(j, i) }
+end
+
+let dot(a: [Float], b: [Float]) -> Float = a.zip(b).reduce(0.0) { |sum, (x, y)| sum + x * y }
+
+let kernel(n: Integer) -> Float do
+  let ones = (1..n).map { |_| 1.0 }
+  let (u, v) = (1..10).reduce((ones, ones)) do |(current, _), _|
+    let half = timesAtA(current)
+    (timesAtA(half), half)
+  end
+
+  Math.sqrt(dot(u, v) / dot(v, v))
+end
+
+main(args) do
+  let n = args.first.into { |a| a.to(Integer) }.or(1000)
+  kernel(n)
+  let started = Time.monotonicNanos()
+  let norm = kernel(n)
+  let elapsed = Time.monotonicNanos() - started
+  IO.printLine(norm.to(String, Number.format`0.000000000`).or(""))
+  IO.printLine("bench kernel_ns=${elapsed}")
+end

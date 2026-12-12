@@ -3,12 +3,13 @@
 Status: the first version is built (2026-12-12). Items marked **Decision**
 are settled; everything else is a proposal.
 
-**Built so far:** three benchmarks (binary-trees, nbody, json-roundtrip) in
-all seven languages, the Erlang control, the driver (`tools/driver.kex`),
-the statistics (`tools/stats.kex`), the site generator (`tools/report.kex`,
+**Built so far:** the whole starting suite below, in all seven languages,
+plus `pipeline`; the Erlang control; the driver (`tools/driver.kex`), the
+statistics (`tools/stats.kex`), the site generator (`tools/report.kex`,
 `tools/chart.kex`) and the daily workflow. Sessions measure kex@head and
-kex@prev; kex@anchor, counters (reductions, GC words), compile times,
-bisect and the per-page site come later. Where this document and the code
+kex@prev, and time compiling the suite's Kex entries (see "Compile time"
+below). kex@anchor, counters (reductions, GC words), slick, bisect and the
+per-page site come later. Where this document and the code
 differ, the code is the current state and this document the plan.
 
 bench.kex.run is a static site, rebuilt daily, that shows:
@@ -297,12 +298,23 @@ Chosen to cover different kinds of work, not to flatter Kex:
 | `regex-redux` | regular expressions | each runtime's built-in engine |
 | `process-ring` | message passing between many lightweight workers | Node/Bun/Python/Ruby use their idiomatic concurrency (workers, threads, fibers); labelled clearly, since BEAM is built for this |
 | `startup` | `hello world`, process time only | VM startup, reported on its own |
+| `pipeline` | filter → map → filter → map → sum over a list | added later: the shape most collection code has; each language writes the chain as its guides teach |
 
 Kex-only tier (regression tracking, no cross-language chart):
 
 - `slick`: the real application benchmark (see the `../slick` repository),
   run through `TEY_KEX`;
-- compile time of the suite and of slick.
+- compile time of the suite (built) and of slick (later).
+
+### Compile time
+
+After the runtime rounds, the driver compiles every Kex entry again for each
+kex build, in `BENCH_COMPILE_ROUNDS` (5) shuffled rounds, each compile into an
+empty directory with `KEX_CACHE=off`, so each one does all its work. kex@head
+and kex@prev alternate within a round. The report sums each round into the
+time to compile the whole suite, and pairs kex@head with kex@prev round by
+round, exactly as run times are paired; a compile slowdown beyond the
+threshold appears in the regression list like a runtime one.
 
 ## Hardware
 
