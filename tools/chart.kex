@@ -1,0 +1,280 @@
+module Chart
+
+# Line charts as SVG, rendered when the site is built: no script runs in the
+# page. Hovering (or focusing) a session's column draws a crosshair, enlarges
+# that session's points and shows a card with every series' value there, all
+# in CSS (site/style.css). Colors are CSS custom properties defined by
+# site/style.css, so dark mode is the stylesheet's job.
+
+# Whether a value is good or bad news for Kex. The hover card colors it,
+# and the text itself always says which (never color alone).
+type Tone = Plain | Better | Worse
+
+let toneClass(tone: Tone) -> String do
+  match tone do
+    Plain  => ""
+    Better => " better"
+    Worse  => " worse"
+  end
+end
+
+# One point: where it sits on the x axis (a session's index), its value, the
+# interval around it if there is one, and what the hover card shows: `value`
+# beside the series name, then `detail` in muted text.
+record Point do
+  x      : Integer
+  y      : Float
+  low    : Float?
+  high   : Float?
+  value  : String
+  detail : String = ""
+  tone   : Tone = Plain
+end
+
+# One line. `hue` picks its categorical color, `--series-<hue>`, which
+# follows the entity: the same language has the same color on every chart.
+record Series do
+  name   : String
+  hue    : Integer
+  points : [Point]
+end
+
+record Chart do
+  title     : String
+  labels    : [String]
+  series    : [Series]
+  logScale? : Bool = false
+  reference : Float? = None
+  unit      : String = "×"
+end
+
+let WIDTH = 1080
+let HEIGHT = 380
+let LEFT = 56
+let RIGHT = 120
+let TOP = 16
+let BOTTOM = 40
+
+let escape(text: String) -> String do
+  text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
+end
+
+let fixed(value: Float, digits: Integer) -> String do
+  let format = digits == 0 then Number.format`0` else (digits == 1 then Number.format`0.0` else Number.format`0.00`)
+  value.to(String, format).or("")
+end
+
+# How a value prints on an axis or label: two decimals below 10, one below
+# 100, none above.
+let readable(value: Float) -> String do
+  value < 10.0 then fixed(value, 2) else (value < 100.0 then fixed(value, 1) else fixed(value, 0))
+end
+
+let allValues(chart: Chart) -> [Float] do
+  let points = chart.series.reduce([]) { |all, s| [...all, ...s.points] }
+  let spans = points.reduce([]) { |all, p| [...all, p.y, p.low.or(p.y), p.high.or(p.y)] }
+  chart.reference.map { |r| [...spans, r] }.or(spans)
+end
+
+# The value range the plot covers, padded a little on each side.
+let domain(chart: Chart) -> (Float, Float) do
+  let values = allValues(chart)
+  let lowest = values.min.or(1.0)
+  let highest = values.max.or(1.0)
+
+  if chart.logScale?
+    (lowest / 1.25, highest * 1.25)
+  else
+    let pad = (highest - lowest).max(highest.abs * 0.02).max(0.001) * 0.1
+    (lowest - pad, highest + pad)
+  end
+end
+
+let scaled(value: Float, chart: Chart) -> Float do
+  chart.logScale? then Math.log10(value.max(0.000001)) else value
+end
+
+let yPixel(value: Float, chart: Chart, bounds: (Float, Float)) -> Float do
+  let (low, high) = bounds
+  let from = scaled(low, chart)
+  let to = scaled(high, chart)
+  let fraction = (scaled(value, chart) - from) / (to - from).max(0.000001)
+
+  TOP + (1.0 - fraction) * (HEIGHT - TOP - BOTTOM)
+end
+
+let xPixel(index: Integer, chart: Chart) -> Float do
+  let count = chart.labels.count
+  let plotWidth = WIDTH - LEFT - RIGHT
+  count <= 1 then LEFT + plotWidth / 2.0 else LEFT + index * plotWidth / (count - 1.0)
+end
+
+# Gridline values: 1-2-5 steps on a log scale, five even steps otherwise.
+let ticks(chart: Chart, bounds: (Float, Float)) -> [Float] do
+  let (low, high) = bounds
+  if chart.logScale?
+    let decades = (Math.floor(Math.log10(low)) - 1..Math.floor(Math.log10(high)) + 1)
+    decades
+      .reduce([]) { |all, d| [...all, ...[1.0, 2.0, 5.0].map { |m| m * Math.pow(10.0, d) }] }
+      .filter { |v| v >= low && v <= high }
+  else
+    (0..4).map { |i| low + (high - low) * i / 4.0 }
+  end
+end
+
+let grid(chart: Chart, bounds: (Float, Float)) -> String do
+  ticks(chart, bounds).map do |value|
+    let y = fixed(yPixel(value, chart, bounds), 1)
+    let line = "<line class=\"grid\" x1=\"${LEFT}\" x2=\"${WIDTH - RIGHT}\" y1=\"${y}\" y2=\"${y}\"/>"
+    let label = "<text class=\"axis\" x=\"${LEFT - 8}\" y=\"${y}\" text-anchor=\"end\" dominant-baseline=\"middle\">${readable(value)}${chart.unit}</text>"
+    line + label
+  end.join("")
+end
+
+let referenceLine(chart: Chart, bounds: (Float, Float)) -> String do
+  match chart.reference do
+    Just(value) => do
+      let y = fixed(yPixel(value, chart, bounds), 1)
+      "<line class=\"reference\" x1=\"${LEFT}\" x2=\"${WIDTH - RIGHT}\" y1=\"${y}\" y2=\"${y}\"/>"
+    end
+    None => ""
+  end
+end
+
+# Session labels along the bottom: at most eight, evenly spread, so they
+# never collide.
+let xLabels(chart: Chart) -> String do
+  let count = chart.labels.count
+  let step = (count / 8).max(1)
+  chart.labels.mapIndexed { |label, i| (label, i) }
+    .filter { |(_, i)| i % step == 0 || i == count - 1 }
+    .map { |(label, i)| "<text class=\"axis\" x=\"${fixed(xPixel(i, chart), 1)}\" y=\"${HEIGHT - BOTTOM + 18}\" text-anchor=\"middle\">${escape(label)}</text>" }
+    .join("")
+end
+
+let path(points: [Point], chart: Chart, bounds: (Float, Float)) -> String do
+  points
+    .mapIndexed { |p, i| "${i == 0 then "M" else "L"}${fixed(xPixel(p.x, chart), 1)},${fixed(yPixel(p.y, chart, bounds), 1)}" }
+    .join(" ")
+end
+
+# The shaded interval around a line, where its points carry one.
+let band(series: Series, chart: Chart, bounds: (Float, Float)) -> String do
+  let spanned = series.points.filter { |p| p.low.set? && p.high.set? }
+  return "" if spanned.empty?
+  let upper = spanned.map { |p| "${fixed(xPixel(p.x, chart), 1)},${fixed(yPixel(p.high.or(p.y), chart, bounds), 1)}" }
+  let lower = spanned.reverse.map { |p| "${fixed(xPixel(p.x, chart), 1)},${fixed(yPixel(p.low.or(p.y), chart, bounds), 1)}" }
+  let whiskers = spanned.map do |p|
+    let x = fixed(xPixel(p.x, chart), 1)
+    "<line class=\"whisker series-${series.hue}\" x1=\"${x}\" x2=\"${x}\" y1=\"${fixed(yPixel(p.low.or(p.y), chart, bounds), 1)}\" y2=\"${fixed(yPixel(p.high.or(p.y), chart, bounds), 1)}\"/>"
+  end
+
+  "<polygon class=\"band series-${series.hue}\" points=\"${[...upper, ...lower].join(" ")}\"/>" + whiskers.join("")
+end
+
+let line(series: Series, chart: Chart, bounds: (Float, Float)) -> String do
+  let drawn = series.points.count > 1
+    then "<path class=\"line series-${series.hue}\" d=\"${path(series.points, chart, bounds)}\"/>"
+    else ""
+  let marks = series.points.map do |p|
+    let x = fixed(xPixel(p.x, chart), 1)
+    let y = fixed(yPixel(p.y, chart, bounds), 1)
+    "<circle class=\"mark series-${series.hue}\" cx=\"${x}\" cy=\"${y}\" r=\"4\"/>"
+  end
+
+  band(series, chart, bounds) + drawn + marks.join("")
+end
+
+# Names at the right-hand end of each line, nudged apart so none overlap.
+let endLabels(chart: Chart, bounds: (Float, Float)) -> String do
+  let wanted = chart.series
+    .filter { |s| !s.points.empty? }
+    .map { |s| (s, yPixel(s.points.last.map(&.y).or(0.0), chart, bounds)) }
+    .sortBy { |(_, y)| y }
+  let (placed, _) = wanted.reduce(([], -1000.0)) do |(done, previous), (s, y)|
+    let at = y.max(previous + 14.0)
+    ([...done, (s, at)], at)
+  end
+
+  placed.map do |(s, y)|
+    let x = WIDTH - RIGHT + 10
+    "<line class=\"swatch series-${s.hue}\" x1=\"${x}\" x2=\"${x + 10}\" y1=\"${fixed(y, 1)}\" y2=\"${fixed(y, 1)}\"/><text class=\"label\" x=\"${x + 14}\" y=\"${fixed(y, 1)}\" dominant-baseline=\"middle\">${escape(s.name)}</text>"
+  end.join("")
+end
+
+let legend(chart: Chart) -> String do
+  return "" if chart.series.count < 2
+  let items = chart.series.map do |s|
+    "<li><span class=\"key series-${s.hue}\"></span>${escape(s.name)}</li>"
+  end
+
+  "<ul class=\"legend\">${items.join("")}</ul>"
+end
+
+# Approximate text widths, for sizing the hover card: monospace digits are
+# 0.6em, proportional names about 0.58em.
+let CHAR_MONO = 7.2
+let CHAR_SANS = 7.0
+let ROW = 18
+
+let widest(texts: [String], perChar: Float) -> Float = texts.map { |t| t.count * perChar }.max.or(0.0)
+
+# The hover card for one session: the label, then a row per series that has
+# a point there, top to bottom in the order the points sit.
+let card(chart: Chart, index: Integer, at: Float, rows: [(Series, Point)]) -> String do
+  let names = widest(rows.map { |(s, _)| s.name }, CHAR_SANS)
+  let values = widest(rows.map { |(_, p)| p.value }, CHAR_MONO)
+  let details = widest(rows.map { |(_, p)| p.detail }, CHAR_MONO)
+  let title = chart.labels.at(index).or("")
+  let width = (12.0 + 18.0 + names + 14.0 + values + (details > 0.0 then 12.0 + details else 0.0) + 12.0)
+    .max(24.0 + title.count * CHAR_SANS)
+  let height = 32 + rows.count * ROW + 6
+  let right = at + 14.0
+  let x = (right + width <= WIDTH then right else at - 14.0 - width).max(0.0)
+  let valueX = 30.0 + names + 14.0 + values
+  let lines = rows.mapIndexed do |(s, p), i|
+    let y = 40 + i * ROW
+    let detail = p.detail.empty? then "" else "<text class=\"tip-detail${toneClass(p.tone)}\" x=\"${fixed(valueX + 12.0, 1)}\" y=\"${y}\">${escape(p.detail)}</text>"
+    "<line class=\"swatch series-${s.hue}\" x1=\"12\" x2=\"22\" y1=\"${y - 4}\" y2=\"${y - 4}\"/><text class=\"tip-name\" x=\"30\" y=\"${y}\">${escape(s.name)}</text><text class=\"tip-value\" x=\"${fixed(valueX, 1)}\" y=\"${y}\" text-anchor=\"end\">${escape(p.value)}</text>${detail}"
+  end
+
+  "<g class=\"tip\" transform=\"translate(${fixed(x, 1)},${TOP})\"><rect class=\"tip-box\" width=\"${fixed(width, 1)}\" height=\"${height}\" rx=\"8\"/><text class=\"tip-title\" x=\"12\" y=\"20\">${escape(title)}</text>${lines.join("")}</g>"
+end
+
+# A hover target per session, the full plot height and as wide as the space
+# up to its neighbours. Drawn after everything else, so its card is on top.
+let columns(chart: Chart, bounds: (Float, Float)) -> String do
+  let count = chart.labels.count
+  let plotWidth = WIDTH - LEFT - RIGHT
+  let half = count <= 1 then plotWidth / 2.0 else plotWidth / (count - 1.0) / 2.0
+  (0..count - 1).map do |index|
+    let rows = chart.series
+      .reduce([]) { |all, s| [...all, ...s.points.filter { |p| p.x == index }.map { |p| (s, p) }] }
+      .sortBy { |(_, p)| yPixel(p.y, chart, bounds) }
+    let at = xPixel(index, chart)
+    let from = (at - half).max(LEFT.to(Float).or(0.0))
+    let to = (at + half).min((WIDTH - RIGHT).to(Float).or(0.0))
+    let focus = rows.map do |(s, p)|
+      "<circle class=\"focus series-${s.hue}\" cx=\"${fixed(at, 1)}\" cy=\"${fixed(yPixel(p.y, chart, bounds), 1)}\" r=\"6\"/>"
+    end
+    let label = rows.map { |(s, p)| "${s.name} ${p.value} ${p.detail}" }.join(", ")
+
+    rows.empty? then "" else "<g class=\"column\" tabindex=\"0\" aria-label=\"${escape(chart.labels.at(index).or(""))}: ${escape(label)}\"><rect class=\"hit\" x=\"${fixed(from, 1)}\" y=\"${TOP}\" width=\"${fixed(to - from, 1)}\" height=\"${HEIGHT - TOP - BOTTOM}\"/><line class=\"crosshair\" x1=\"${fixed(at, 1)}\" x2=\"${fixed(at, 1)}\" y1=\"${TOP}\" y2=\"${HEIGHT - BOTTOM}\"/>${focus.join("")}${card(chart, index, at, rows)}</g>"
+  end.join("")
+end
+
+# The chart as an HTML figure: its title, the legend, and the SVG.
+let render(chart: Chart) -> String do
+  let bounds = domain(chart)
+  let body = [
+    grid(chart, bounds),
+    referenceLine(chart, bounds),
+    xLabels(chart),
+    ...chart.series.map { |s| line(s, chart, bounds) },
+    endLabels(chart, bounds),
+    columns(chart, bounds)
+  ].join("")
+  let svg = "<svg viewBox=\"0 0 ${WIDTH} ${HEIGHT}\" role=\"img\" aria-label=\"${escape(chart.title)}\">${body}</svg>"
+
+  "<figure class=\"chart\"><figcaption>${escape(chart.title)}</figcaption>${legend(chart)}${svg}</figure>"
+end

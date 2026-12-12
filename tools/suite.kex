@@ -1,0 +1,126 @@
+module Suite
+
+# What the suite runs: the benchmarks, the languages, and how each
+# implementation of a benchmark is built and started.
+
+# One benchmark: the directory holding its entries (one subdirectory per
+# language) and its `expected.txt`, the file name every entry shares, the
+# argument the suite passes, and the Elixir module its entry defines.
+record Benchmark do
+  name         : String
+  directory    : String
+  stem         : String
+  argument     : String
+  elixirModule : String = ""
+end
+
+let benchmark(name: String, stem: String, argument: String, elixirModule: String) -> Benchmark do
+  Benchmark { name: name, directory: "benchmarks/${name}", stem: stem, argument: argument,
+              elixirModule: elixirModule }
+end
+
+let benchmarks -> [Benchmark] = [
+  benchmark("binary-trees", "binary_trees", "16", "BinaryTrees"),
+  benchmark("nbody", "nbody", "500000", "NBody"),
+  benchmark("json-roundtrip", "json_roundtrip", "50000", "JsonRoundtrip")
+]
+
+# The control: a fixed Erlang program, measured every round beside the
+# benchmarks, whose spread says how steady the machine was.
+let control -> Benchmark = Benchmark {
+  name: "control", directory: "control", stem: "control", argument: "1000000"
+}
+
+# How an implementation is built and started.
+type Language = KexLanguage(String) | Erlang | Elixir | Ruby | Python | Node | Bun
+
+# One implementation: what the results call it, and its language. A Kex
+# implementation carries the path of the `kex` binary that builds it.
+record Implementation do
+  name     : String
+  language : Language
+end
+
+# A program to start: the executable and its arguments.
+record Command do
+  program : String
+  args    : [String]
+end
+
+# Where an implementation's entry for `benchmark` lives, relative to the
+# repository root.
+let source(benchmark: Benchmark, language: Language) -> String do
+  let base = benchmark.directory
+
+  match language do
+    KexLanguage(_) => "${base}/kex/${benchmark.stem}.kex"
+    Erlang         => "${base}/erlang/${benchmark.stem}.erl"
+    Elixir         => "${base}/elixir/${benchmark.stem}.ex"
+    Ruby           => "${base}/ruby/${benchmark.stem}.rb"
+    Python         => "${base}/python/${benchmark.stem}.py"
+    Node           => "${base}/node/${benchmark.stem}.mjs"
+    Bun            => "${base}/bun/${benchmark.stem}.ts"
+  end
+end
+
+# The file holding the output a run must print.
+let expectedOutput(benchmark: Benchmark) -> String = "${benchmark.directory}/expected.txt"
+
+# The compile step for languages that have one, writing into `directory`.
+let buildCommand(benchmark: Benchmark, language: Language, directory: String) -> Command? do
+  let file = source(benchmark, language)
+
+  match language do
+    KexLanguage(kex) => Just(Command { program: kex, args: ["-c", "-q", "-o", directory, file] })
+    Erlang           => Just(Command { program: "erlc", args: ["-o", directory, file] })
+    Elixir           => Just(Command { program: "elixirc", args: ["-o", directory, file] })
+    _                => None
+  end
+end
+
+# How every BEAM entry is started: the same `erl` flags for Kex and Erlang,
+# as `kex` itself starts a compiled program, with the arguments as binaries.
+let erlMain(entry: String, directory: String, argument: String) -> Command do
+  let call = "${entry}:main([list_to_binary(A) || A <- init:get_plain_arguments()]), halt()."
+  let flags = ["+Bi", "-noshell", "-pa", directory, "-eval", call, "-extra", argument]
+  Command { program: "erl", args: flags }
+end
+
+# How an Elixir entry is started: through `elixir`, as Elixir users start
+# their programs, with its modules compiled ahead.
+let elixirMain(entry: String, directory: String, argument: String) -> Command do
+  let call = "${entry}.main(System.argv())"
+  Command { program: "elixir", args: ["-pa", directory, "-e", call, argument] }
+end
+
+# The command that runs `benchmark`'s entry once, built into `directory`.
+let runCommand(benchmark: Benchmark, language: Language, directory: String) -> Command do
+  let file = source(benchmark, language)
+  let argument = benchmark.argument
+
+  match language do
+    KexLanguage(_) => erlMain("kex_${benchmark.stem}", directory, argument)
+    Erlang         => erlMain(benchmark.stem, directory, argument)
+    Elixir         => elixirMain(benchmark.elixirModule, directory, argument)
+    Ruby           => Command { program: "ruby", args: ["--yjit", file, argument] }
+    Python         => Command { program: "python3", args: [file, argument] }
+    Node           => Command { program: "node", args: [file, argument] }
+    Bun            => Command { program: "bun", args: [file, argument] }
+  end
+end
+
+# Erlang has no `--version`: this prints the OTP release.
+let otpRelease -> String = "io:format(\"OTP ~s~n\", [erlang:system_info(otp_release)]), halt()."
+
+# The command that prints the runtime's version.
+let versionCommand(language: Language) -> Command do
+  match language do
+    KexLanguage(kex) => Command { program: kex, args: ["--version"] }
+    Erlang           => Command { program: "erl", args: ["-noshell", "-eval", otpRelease] }
+    Elixir           => Command { program: "elixir", args: ["-e", "IO.puts(\"Elixir #{System.version()}\")"] }
+    Ruby             => Command { program: "ruby", args: ["--yjit", "--version"] }
+    Python           => Command { program: "python3", args: ["--version"] }
+    Node             => Command { program: "node", args: ["--version"] }
+    Bun              => Command { program: "bun", args: ["--version"] }
+  end
+end

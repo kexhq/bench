@@ -1,0 +1,186 @@
+/* bench.kex.run, in the look of kex.run and docs.kex.run: the same design
+   tokens (warm paper from the logo's honey end, ink from its brown end, the
+   amber-gold accent) and the same type (Fraunces, Plus Jakarta Sans,
+   JetBrains Mono). Light only, like both of them.
+
+   Series colors follow the entity on every chart: --series-1 is kex@head
+   in the brand amber, then Elixir, Ruby, Python, Node and Bun. The order
+   was checked for colour-blind separation against the paper colour. */
+
+:root {
+  --bg: #fcf5e2;
+  --bg-subtle: #f6ecd0;
+  --bg-muted: #f0e2bc;
+  --ink: #2a1c0a;
+  --ink-soft: #54380f;
+  --muted: #7a5a25;
+  --faint: #9c7a3c;
+  --line: #ecdcb4;
+  --line-strong: #dbc78c;
+  --accent: #b06a14;
+  --accent-strong: #8a4f0a;
+  --accent-soft: #f4e2b8;
+  --accent-ink: #5a3408;
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-display: "Fraunces", ui-serif, Georgia, Cambria, "Times New Roman", serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", "Fira Code", "Cascadia Code", Menlo, Consolas, monospace;
+
+  --series-1: #b06a14;
+  --series-2: #257de0;
+  --series-3: #00b894;
+  --series-4: #6a4ce2;
+  --series-5: #008a17;
+  --series-6: #ee7fac;
+
+  --better: #1f7a3a;
+  --worse: #b42318;
+}
+
+* { box-sizing: border-box; }
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  background-color: var(--bg);
+  background-image: radial-gradient(ellipse 90% 50% at 50% -10%, rgba(236, 178, 94, 0.28), transparent 70%);
+  background-repeat: no-repeat;
+  background-attachment: fixed;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  line-height: 1.6;
+}
+
+::selection { background: var(--accent-soft); color: var(--accent-ink); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+
+a { color: var(--accent-strong); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+h1, h2, h3 { font-family: var(--font-display); letter-spacing: -0.015em; color: var(--ink); }
+
+.wrap { width: 100%; max-width: 76rem; margin-inline: auto; padding-inline: 1.5rem; }
+
+/* ── Header ─────────────────────────────────────────────────────────── */
+
+.top {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: rgba(252, 245, 226, 0.85);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--line);
+}
+.top-inner { display: flex; align-items: center; gap: 0.75rem; height: 3.5rem; }
+.brand { font-family: var(--font-display); font-weight: 700; font-size: 1.25rem; letter-spacing: -0.02em; color: var(--ink); }
+.brand:hover { text-decoration: none; }
+.brand-sub { font-family: var(--font-mono); font-size: 11px; text-transform: uppercase; letter-spacing: 0.14em; color: var(--faint); padding-top: 0.2rem; }
+.spacer { flex: 1; }
+.top-links { display: flex; gap: 0.25rem; }
+.top-links a { color: var(--muted); font-size: 14px; font-weight: 500; padding: 0.3rem 0.75rem; border-radius: 8px; }
+.top-links a:hover { color: var(--ink); background: var(--bg-subtle); text-decoration: none; }
+
+/* ── Page ───────────────────────────────────────────────────────────── */
+
+main { padding-block: 2.5rem 1rem; }
+.hero h1 { font-size: clamp(2.2rem, 5vw, 3.2rem); font-weight: 600; line-height: 1.1; margin: 0 0 0.75rem; }
+.hero .lede { font-size: 1.125rem; color: var(--ink-soft); max-width: 46rem; margin: 0 0 1.5rem; }
+.facts { color: var(--ink-soft); }
+.badge { font-family: var(--font-mono); font-size: 12px; color: var(--accent-ink); background: var(--accent-soft); border: 1px solid var(--line-strong); border-radius: 999px; padding: 0.1rem 0.6rem; }
+.badge.warn { background: var(--bg-muted); color: var(--ink); }
+
+section { margin-top: 3rem; }
+h2 { font-size: 1.75rem; font-weight: 600; margin: 0 0 0.5rem; padding-bottom: 0.4rem; border-bottom: 1px solid var(--line); }
+.links { font-size: 14px; color: var(--muted); margin: 0 0 1rem; }
+.empty { color: var(--muted); }
+details { margin: 0.75rem 0 0; }
+summary { cursor: pointer; color: var(--muted); font-size: 14px; }
+
+/* Framed tables, as in docs.kex.run. */
+.table-scroll { overflow-x: auto; margin: 1rem 0 1.5rem; }
+table {
+  border-collapse: separate;
+  border-spacing: 0;
+  width: 100%;
+  font-size: 0.93rem;
+  font-variant-numeric: tabular-nums;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  overflow: hidden;
+}
+th, td { text-align: left; vertical-align: top; padding: 0.5rem 0.8rem; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+:is(th, td):last-child { border-right: 0; }
+tr:last-child > :is(th, td) { border-bottom: 0; }
+thead th { font-weight: 600; color: var(--ink); background: var(--bg-subtle); border-bottom-color: var(--line-strong); }
+tbody th { font-family: var(--font-mono); font-weight: 500; font-size: 0.85rem; }
+tbody tr:nth-child(even) > :is(td, th) { background: color-mix(in srgb, var(--bg-subtle) 45%, transparent); }
+.ci { color: var(--faint); font-size: 0.8rem; margin-left: 0.3rem; }
+
+.flags { padding-left: 1.2rem; }
+.flags li { margin: 0.3rem 0; }
+
+/* ── Charts ─────────────────────────────────────────────────────────── */
+
+.chart { margin: 1.25rem 0; }
+.chart figcaption { font-weight: 600; margin-bottom: 0.25rem; }
+.chart svg { width: 100%; height: auto; display: block; }
+.legend { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; list-style: none; padding: 0; margin: 0 0 0.5rem; font-size: 0.85rem; color: var(--ink-soft); }
+.legend .key { display: inline-block; width: 12px; height: 3px; margin-right: 0.4rem; vertical-align: middle; border-radius: 2px; }
+
+.grid { stroke: var(--line); stroke-width: 1; }
+.reference { stroke: var(--faint); stroke-width: 1; stroke-dasharray: 4 3; }
+.axis { fill: var(--muted); font-size: 11px; font-family: var(--font-mono); }
+.label { fill: var(--ink); font-size: 12px; font-family: var(--font-sans); }
+.line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.swatch { stroke-width: 2; stroke-linecap: round; }
+.whisker { stroke-width: 1.5; }
+.chart .band { stroke: none; opacity: 0.15; }
+.hit { fill: transparent; }
+
+.series-1 { stroke: var(--series-1); } .mark.series-1, .band.series-1, .key.series-1 { fill: var(--series-1); background: var(--series-1); }
+.series-2 { stroke: var(--series-2); } .mark.series-2, .band.series-2, .key.series-2 { fill: var(--series-2); background: var(--series-2); }
+.series-3 { stroke: var(--series-3); } .mark.series-3, .band.series-3, .key.series-3 { fill: var(--series-3); background: var(--series-3); }
+.series-4 { stroke: var(--series-4); } .mark.series-4, .band.series-4, .key.series-4 { fill: var(--series-4); background: var(--series-4); }
+.series-5 { stroke: var(--series-5); } .mark.series-5, .band.series-5, .key.series-5 { fill: var(--series-5); background: var(--series-5); }
+.series-6 { stroke: var(--series-6); } .mark.series-6, .band.series-6, .key.series-6 { fill: var(--series-6); background: var(--series-6); }
+.chart .mark { stroke: var(--bg); stroke-width: 2; }
+
+/* Hover: each session is a column; hovering or focusing it draws the
+   crosshair, rings that session's points and shows the card. The other
+   lines step back while one column is read. */
+.column { outline: none; cursor: crosshair; }
+.column .crosshair, .column .focus, .column .tip { visibility: hidden; }
+.column:is(:hover, :focus-visible) :is(.crosshair, .focus, .tip) { visibility: visible; }
+.crosshair { stroke: var(--line-strong); stroke-width: 1; }
+.chart .focus { stroke: var(--bg); stroke-width: 2; }
+.focus.series-1 { fill: var(--series-1); } .focus.series-2 { fill: var(--series-2); } .focus.series-3 { fill: var(--series-3); }
+.focus.series-4 { fill: var(--series-4); } .focus.series-5 { fill: var(--series-5); } .focus.series-6 { fill: var(--series-6); }
+.chart svg:has(.column:is(:hover, :focus-visible)) :is(.line, .band, .whisker, .mark) { opacity: 0.35; }
+.tip { pointer-events: none; }
+.tip-box { fill: #fffaf0; stroke: var(--line-strong); stroke-width: 1; filter: drop-shadow(0 4px 10px rgba(42, 28, 10, 0.12)); }
+.tip-title { font: 600 12px var(--font-sans); fill: var(--ink); }
+.tip-name { font: 500 12px var(--font-sans); fill: var(--ink-soft); }
+.tip-value { font: 500 12px var(--font-mono); fill: var(--ink); }
+.tip-detail { font: 12px var(--font-mono); fill: var(--muted); }
+.tip-detail.better { fill: var(--better); }
+.tip-detail.worse { fill: var(--worse); }
+
+/* Good and bad news for Kex. The text always says which; the color repeats it. */
+.tone { white-space: nowrap; font-weight: 500; }
+.tone.better { color: var(--better); }
+.tone.worse { color: var(--worse); }
+
+/* ── Footer ─────────────────────────────────────────────────────────── */
+
+.foot { margin-top: 5rem; border-top: 1px solid var(--line); background: var(--bg-subtle); }
+.foot-inner { padding-block: 2.5rem; font-size: 14px; color: var(--muted); }
+.foot-inner p { max-width: 46rem; }
+.foot-heading { font-family: var(--font-mono); font-size: 11px; text-transform: uppercase; letter-spacing: 0.14em; color: var(--faint); margin: 0 0 0.5rem; }
+
+@media (max-width: 640px) { .brand-sub { display: none; } }

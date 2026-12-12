@@ -1,0 +1,10 @@
+# Built by the driver and the report
+build/
+_site/
+# kex builds the workflow makes and caches
+kex-head/
+kex-prev/
+# Compiled entries
+*.beam
+erl_crash.dump
+__pycache__/

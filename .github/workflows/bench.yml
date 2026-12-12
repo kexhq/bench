@@ -1,0 +1,164 @@
+name: Bench
+
+# Runs a session every day and publishes bench.kex.run.
+#
+# A session builds kex at main's HEAD (kex@head) and at the commit the
+# previous session measured (kex@prev), runs every implementation of every
+# benchmark interleaved for BENCH_ROUNDS rounds (tools/driver.kex), commits
+# the result file to results/, and rebuilds the site from all of them
+# (tools/report.kex). A push that changes the site or the report only
+# rebuilds the site. docs/design.md explains what is measured.
+#
+# Runtime versions are pinned here. Changing one is a deliberate pull
+# request: the site marks it, so a competitor getting faster is not mistaken
+# for Kex getting slower.
+on:
+  schedule:
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+    inputs:
+      rounds:
+        description: Measured rounds after the warmup
+        default: "15"
+  push:
+    branches: [main]
+    paths: ["tools/**", "site/**", ".github/workflows/bench.yml"]
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+# One session at a time, and never cancelled halfway: a cancelled session
+# leaves no result.
+concurrency:
+  group: bench
+  cancel-in-progress: false
+
+env:
+  OTP_VERSION: "29"
+  ELIXIR_VERSION: "1.19.5"
+  RUBY_VERSION: "4.0.9"
+  PYTHON_VERSION: "3.15.2"
+  NODE_VERSION: "26.4.0"
+  BUN_VERSION: "1.3.13"
+
+jobs:
+  session:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+
+      # kex@prev is whatever the newest result file measured as kex@head, so
+      # each day compares against exactly the build the day before measured.
+      - name: Choose the commits
+        id: commits
+        run: |
+          set -euo pipefail
+          head=$(git ls-remote https://github.com/kexhq/kex refs/heads/main | cut -f1)
+          latest=$(ls results/*.json 2>/dev/null | sort | tail -n 1 || true)
+          prev=""
+          if [ -n "${latest}" ]; then
+            prev=$(jq -r '.implementations[] | select(.implementation == "kex@head") | .sha // empty' "${latest}")
+          fi
+          echo "head=${head}" >> "$GITHUB_OUTPUT"
+          echo "prev=${prev}" >> "$GITHUB_OUTPUT"
+          echo "kex@head ${head}, kex@prev ${prev:-none}"
+
+      - uses: erlef/setup-beam@v1
+        with:
+          otp-version: ${{ env.OTP_VERSION }}
+          elixir-version: ${{ env.ELIXIR_VERSION }}
+
+      # `time` is GNU time, which reports each run's peak memory.
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake libgmp-dev libpcre2-dev libreadline-dev libssl-dev libboost-context-dev time jq
+
+      - name: Restore kex@head
+        uses: actions/cache/restore@v4
+        with:
+          path: kex-head
+          key: kex-${{ steps.commits.outputs.head }}
+
+      - name: Build kex@head
+        run: tools/build-kex.sh "${{ steps.commits.outputs.head }}" kex-head
+
+      - name: Save kex@head
+        uses: actions/cache/save@v4
+        with:
+          path: kex-head
+          key: kex-${{ steps.commits.outputs.head }}
+        continue-on-error: true
+
+      - name: Restore kex@prev
+        if: steps.commits.outputs.prev != '' && github.event_name != 'push'
+        uses: actions/cache/restore@v4
+        with:
+          path: kex-prev
+          key: kex-${{ steps.commits.outputs.prev }}
+
+      - name: Build kex@prev
+        if: steps.commits.outputs.prev != '' && github.event_name != 'push'
+        run: tools/build-kex.sh "${{ steps.commits.outputs.prev }}" kex-prev
+
+      - uses: ruby/setup-ruby@v1
+        if: github.event_name != 'push'
+        with:
+          ruby-version: ${{ env.RUBY_VERSION }}
+
+      - uses: actions/setup-python@v5
+        if: github.event_name != 'push'
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - uses: actions/setup-node@v4
+        if: github.event_name != 'push'
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - uses: oven-sh/setup-bun@v2
+        if: github.event_name != 'push'
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+
+      - name: Run the session
+        if: github.event_name != 'push'
+        env:
+          KEX_HEAD: ${{ github.workspace }}/kex-head/build/kex
+          KEX_HEAD_SHA: ${{ steps.commits.outputs.head }}
+          KEX_PREV: ${{ steps.commits.outputs.prev != '' && format('{0}/kex-prev/build/kex', github.workspace) || '' }}
+          KEX_PREV_SHA: ${{ steps.commits.outputs.prev }}
+          BENCH_ROUNDS: ${{ inputs.rounds || '15' }}
+          BENCH_MACHINE: github-ubuntu-24.04
+        run: kex-head/build/kex tools/driver.kex
+
+      - name: Commit the result
+        if: github.event_name != 'push'
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add results
+          git commit -m "Results for $(date -u +%F)"
+          git pull --rebase
+          git push
+
+      - name: Build the site
+        run: kex-head/build/kex tools/report.kex
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: session
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

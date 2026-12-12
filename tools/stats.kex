@@ -1,0 +1,64 @@
+module Stats
+
+# The statistics the report shows: medians, distribution-free confidence
+# intervals for them, and how much a set of timings spreads.
+
+# A median with its 95% confidence interval.
+record Estimate do
+  value : Float
+  low   : Float
+  high  : Float
+end
+
+let median(values: [Float]) -> Float? do
+  let sorted = values.sort
+  let count = sorted.count
+  return None if count == 0
+  let upper = sorted.at(count / 2).or(0.0)
+  let lower = sorted.at((count - 1) / 2).or(0.0)
+
+  Just((lower + upper) / 2.0)
+end
+
+let choose(n: Integer, k: Integer) -> Integer do
+  (1..k).reduce(1) { |product, i| product * (n - k + i) / i }
+end
+
+# How many values to drop from each end of `count` sorted values so the
+# remaining range covers the median with at least 95% confidence: the
+# largest `k` with P(Binomial(count, 1/2) <= k) <= 2.5%, which makes the
+# interval run from the (k+1)th smallest to the (k+1)th largest value. It needs no
+# assumption about the distribution, and no random resampling.
+let trimmed(count: Integer) -> Integer do
+  let total = Bits.shiftLeft(1, count)
+  let (_, best) = (0..count).reduce((0, 0)) do |(tail, best), k|
+    let below = tail + choose(count, k)
+    (below, below * 40 <= total then k else best)
+  end
+
+  best.min((count - 1) / 2)
+end
+
+# The median of `values` and its 95% confidence interval. With fewer than
+# six values the interval is the full range, which is honest: it cannot be
+# narrower.
+let estimate(values: [Float]) -> Estimate? do
+  let sorted = values.sort
+  let count = sorted.count
+  return None if count == 0
+  let k = trimmed(count)
+  let low = sorted.at(k).or(0.0)
+  let high = sorted.at(count - 1 - k).or(0.0)
+
+  median(sorted).map { |value| Estimate { value: value, low: low, high: high } }
+end
+
+# The coefficient of variation: the standard deviation over the mean.
+let spread(values: [Float]) -> Float? do
+  let count = values.count
+  return None if count < 2
+  let mean = values.sum / count
+  let variance = values.reduce(0.0) { |sum, v| sum + (v - mean) * (v - mean) } / (count - 1)
+
+  Just(Math.sqrt(variance) / mean)
+end

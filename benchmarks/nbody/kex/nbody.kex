@@ -1,0 +1,120 @@
+let SOLAR_MASS = 4.0 * Math.PI * Math.PI
+let DAYS_PER_YEAR = 365.24
+
+record Body do
+  x    : Float
+  y    : Float
+  z    : Float
+  vx   : Float
+  vy   : Float
+  vz   : Float
+  mass : Float
+end
+
+let body(x: Float, y: Float, z: Float, vx: Float, vy: Float, vz: Float, mass: Float) -> Body do
+  Body {
+    x: x, y: y, z: z,
+    vx: vx * DAYS_PER_YEAR, vy: vy * DAYS_PER_YEAR, vz: vz * DAYS_PER_YEAR,
+    mass: mass * SOLAR_MASS
+  }
+end
+
+let system -> [Body] = [
+  body(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0),
+  body(4.84143144246472090e+00, -1.16032004402742839e+00, -1.03622044471123109e-01,
+       1.66007664274403694e-03, 7.69901118419740425e-03, -6.90460016972063023e-05,
+       9.54791938424326609e-04),
+  body(8.34336671824457987e+00, 4.12479856412430479e+00, -4.03523417114321381e-01,
+       -2.76742510726862411e-03, 4.99852801234917238e-03, 2.30417297573763929e-05,
+       2.85885980666130812e-04),
+  body(1.28943695621391310e+01, -1.51111514016986312e+01, -2.23307578892655734e-01,
+       2.96460137564761618e-03, 2.37847173959480950e-03, -2.96589568540237556e-05,
+       4.36624404335156298e-05),
+  body(1.53796971148509165e+01, -2.59193146099879641e+01, 1.79258772950371181e-01,
+       2.68067772490389322e-03, 1.62824170038242295e-03, -9.51592254519715870e-05,
+       5.15138902046611451e-05)
+]
+
+let offsetMomentum(bodies: [Body]) -> [Body] do
+  let (px, py, pz) = bodies.reduce((0.0, 0.0, 0.0)) do |(px, py, pz), b|
+    (px + b.vx * b.mass, py + b.vy * b.mass, pz + b.vz * b.mass)
+  end
+
+  match bodies do
+    [sun | planets] => do
+      let still = Body { ...sun, vx: 0.0 - px / SOLAR_MASS,
+                                 vy: 0.0 - py / SOLAR_MASS,
+                                 vz: 0.0 - pz / SOLAR_MASS }
+      [still | planets]
+    end
+    []              => []
+  end
+end
+
+energy : [Body] -> Float
+let energy([]) = 0.0
+let energy([b | rest]) do
+  let kinetic = 0.5 * b.mass * (b.vx * b.vx + b.vy * b.vy + b.vz * b.vz)
+  let withPotential = rest.reduce(kinetic) do |e, o|
+    let dx = b.x - o.x
+    let dy = b.y - o.y
+    let dz = b.z - o.z
+    e - (b.mass * o.mass) / Math.sqrt(dx * dx + dy * dy + dz * dz)
+  end
+
+  withPotential + energy(rest)
+end
+
+# The pull between `a` and `b` over `dt`: both velocities change.
+let interact(a: Body, b: Body, dt: Float) -> (Body, Body) do
+  let dx = a.x - b.x
+  let dy = a.y - b.y
+  let dz = a.z - b.z
+  let d2 = dx * dx + dy * dy + dz * dz
+  let mag = dt / (d2 * Math.sqrt(d2))
+
+  (
+    Body { ...a, vx: a.vx - dx * b.mass * mag,
+                 vy: a.vy - dy * b.mass * mag,
+                 vz: a.vz - dz * b.mass * mag },
+    Body { ...b, vx: b.vx + dx * a.mass * mag,
+                 vy: b.vy + dy * a.mass * mag,
+                 vz: b.vz + dz * a.mass * mag }
+  )
+end
+
+# Every pair (i, j) with i < j, in order: the first body meets each later
+# one, then the rest meet each other.
+pull : [Body] -> Float -> [Body]
+let pull([], _) = []
+let pull([first | rest], dt) do
+  let (moved, others) = rest.reduce((first, [])) do |(b, done), other|
+    let (b2, other2) = interact(b, other, dt)
+    (b2, [...done, other2])
+  end
+
+  [moved | pull(others, dt)]
+end
+
+let advance(bodies: [Body], dt: Float) -> [Body] do
+  pull(bodies, dt).map do |b|
+    Body { ...b, x: b.x + dt * b.vx, y: b.y + dt * b.vy, z: b.z + dt * b.vz }
+  end
+end
+
+let kernel(steps: Integer) -> [Integer] do
+  let start = offsetMomentum(system)
+  let finish = (1..steps).reduce(start) { |bodies, _| advance(bodies, 0.01) }
+
+  [(energy(start) * 1.0e9).round, (energy(finish) * 1.0e9).round]
+end
+
+main(args) do
+  let steps = args.first.into { |a| a.to(Integer) }.or(500000)
+  kernel(steps)
+  let started = Time.monotonicNanos()
+  let energies = kernel(steps)
+  let elapsed = Time.monotonicNanos() - started
+  energies.each { |e| IO.printLine(e) }
+  IO.printLine("bench kernel_ns=${elapsed}")
+end

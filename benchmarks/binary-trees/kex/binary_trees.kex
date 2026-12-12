@@ -1,0 +1,39 @@
+type Tree = Leaf | Node(Tree, Tree)
+
+build : Integer -> Tree
+let build(0) = Leaf
+let build(depth) = Node(build(depth - 1), build(depth - 1))
+
+check : Tree -> Integer
+let check(Leaf) = 1
+let check(Node(left, right)) = 1 + check(left) + check(right)
+
+let sumOfChecks(depth: Integer, iterations: Integer) -> Integer do
+  (1..iterations).reduce(0) { |sum, _| sum + check(build(depth)) }
+end
+
+let kernel(n: Integer) -> [String] do
+  let maxDepth = n.max(6)
+  let stretch = maxDepth + 1
+  let longLived = build(maxDepth)
+  let rows = (4..maxDepth).filter(&.even?).map do |depth|
+    let iterations = Bits.shiftLeft(1, maxDepth - depth + 4)
+    "${iterations}\t trees of depth ${depth}\t check: ${sumOfChecks(depth, iterations)}"
+  end
+
+  [
+    "stretch tree of depth ${stretch}\t check: ${check(build(stretch))}",
+    ...rows,
+    "long lived tree of depth ${maxDepth}\t check: ${check(longLived)}"
+  ]
+end
+
+main(args) do
+  let n = args.first.into { |a| a.to(Integer) }.or(16)
+  kernel(n)
+  let started = Time.monotonicNanos()
+  let lines = kernel(n)
+  let elapsed = Time.monotonicNanos() - started
+  lines.each { |line| IO.printLine(line) }
+  IO.printLine("bench kernel_ns=${elapsed}")
+end

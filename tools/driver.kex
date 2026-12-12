@@ -1,0 +1,338 @@
+# Runs one session: builds every implementation of every benchmark, runs them
+# interleaved for a number of rounds, checks each run's output, and writes
+# the raw samples to `results/<date>-<machine>.json`.
+#
+# Configured by the environment, since a workflow is what runs it:
+#
+#   KEX_HEAD, KEX_PREV, KEX_ANCHOR   paths to `kex` binaries (KEX_HEAD required)
+#   KEX_HEAD_SHA, KEX_PREV_SHA, ...  the commits they were built from
+#   BENCH_ROUNDS                     measured rounds, after one warmup (15)
+#   BENCH_SEED                       the shuffle's seed (from the clock)
+#   BENCH_MACHINE                    the machine's id in the results ("local")
+#   BENCH_ONLY                       benchmark names to run, comma-separated
+#   BENCH_WORK                       where builds go ("build")
+#   BENCH_RESULTS                    where the result file goes ("results")
+#
+# docs/design.md explains what is measured and why.
+
+using FS
+using Random
+using Suite
+
+# One measured run.
+record Sample do
+  round     : Integer
+  order     : Integer
+  kernelNs  : Integer
+  processNs : Integer
+  rssKb     : Integer?
+end
+
+record Samples do
+  benchmark      : String
+  implementation : String
+  samples        : [Sample]
+end
+
+# A run, build or version check that did not produce a usable answer.
+record Failure do
+  benchmark      : String
+  implementation : String
+  round          : Integer
+  reason         : String
+end
+
+record Compile do
+  benchmark      : String
+  implementation : String
+  nanos          : Integer
+end
+
+record Version do
+  implementation : String
+  language       : String
+  version        : String
+  sha            : String?
+end
+
+record Machine do
+  id       : String
+  cpu      : String
+  cores    : Integer
+  memoryMb : Integer?
+  kernel   : String
+end
+
+record Session do
+  date    : String
+  started : String
+  seed    : Integer
+  rounds  : Integer
+end
+
+record SessionFile do
+  schema          : Integer
+  session         : Session
+  machine         : Machine
+  implementations : [Version]
+  results         : [Samples]
+  compiles        : [Compile]
+  failures        : [Failure]
+end
+
+# What running a program once gave: its output, or why there is none.
+type Outcome = Finished(String, String, Integer, Integer) | Broken(String)
+
+let RUN_TIMEOUT = 600.second
+
+foul env(name: String, fallback: String) -> String = ENV.get(name).or(fallback)
+
+foul optionalEnv(name: String) -> String? = ENV.get(name).into { |v| v.blank? then None else Just(v) }
+
+let languageName(language: Language) -> String do
+  match language do
+    KexLanguage(_) => "kex"
+    Erlang         => "erlang"
+    Elixir         => "elixir"
+    Ruby           => "ruby"
+    Python         => "python"
+    Node           => "node"
+    Bun            => "bun"
+  end
+end
+
+# GNU time reports a run's peak memory. macOS's `time` takes other flags, so
+# memory is only measured where GNU time is installed.
+foul gnuTime? -> Bool = System.linux? && FS.Directory.file?("/usr/bin/time")
+
+# Runs `command` once; the elapsed time covers the whole process.
+foul run(command: Command, measureMemory: Bool) -> Outcome do
+  let (program, args) = measureMemory
+    then ("/usr/bin/time", ["-f", "rss_kb=%M", command.program, ...command.args])
+    else (command.program, command.args)
+  let started = Time.monotonicNanos()
+  let result = Process.run(program, args, RUN_TIMEOUT)
+  let elapsed = Time.monotonicNanos() - started
+
+  match result do
+    Ok(done) when done.exitCode == 0 => Finished(done.stdout, done.stderr, elapsed, 0)
+    Ok(done)                         => Broken("exit ${done.exitCode}: ${done.stderr.trim}")
+    Error(why)                       => Broken(why)
+  end
+end
+
+# The peak memory GNU time wrote to stderr, in kilobytes.
+let peakMemory(stderr: String) -> Integer? do
+  stderr.lines
+    .filter { |line| line.startsWith?("rss_kb=") }
+    .last
+    .into { |line| line.drop(7).to(Integer) }
+end
+
+# Reads a run's output: the benchmark's own lines, which must match
+# `expected`, then `bench kernel_ns=<n>`.
+let kernelTime(stdout: String, expected: [String]) -> Integer or! String do
+  let lines = stdout.lines.filter { |line| !line.empty? }
+  let printed = lines.take(lines.count - 1)
+  let last = lines.last.or("")
+  return Error("wrong output: ${printed.join(" | ")}") if printed != expected
+  return Error("no kernel time in: ${last}") if !last.startsWith?("bench kernel_ns=")
+
+  match last.drop(16).to(Integer) do
+    Just(nanos) => Ok(nanos)
+    None        => Error("unreadable kernel time: ${last}")
+  end
+end
+
+foul expectedLines(benchmark: Benchmark) -> [String] do
+  FS.File.read(expectedOutput(benchmark)).or("").lines.filter { |line| !line.empty? }
+end
+
+foul firstLine(command: Command) -> String? do
+  match Process.run(command.program, command.args, 30.second) do
+    Ok(done) when done.exitCode == 0 => (done.stdout + done.stderr).trim.lines.first
+    _                                => None
+  end
+end
+
+# Every implementation the environment provides. Kex comes from the paths in
+# KEX_HEAD, KEX_PREV and KEX_ANCHOR; the other languages from PATH.
+foul providedImplementations -> [Implementation] do
+  let kex = [("kex@head", "KEX_HEAD"), ("kex@prev", "KEX_PREV"), ("kex@anchor", "KEX_ANCHOR")]
+    .reduce([]) do |found, (name, variable)|
+      match optionalEnv(variable) do
+        Just(path) => [...found, Implementation { name: name, language: KexLanguage(path) }]
+        None       => found
+      end
+    end
+  let others = [Erlang, Elixir, Ruby, Python, Node, Bun].map do |language|
+    Implementation { name: languageName(language), language: language }
+  end
+
+  [...kex, ...others]
+end
+
+foul shaOf(implementation: Implementation) -> String? do
+  match implementation.name do
+    "kex@head"   => optionalEnv("KEX_HEAD_SHA")
+    "kex@prev"   => optionalEnv("KEX_PREV_SHA")
+    "kex@anchor" => optionalEnv("KEX_ANCHOR_SHA")
+    _            => None
+  end
+end
+
+foul output(command: Command) -> String do
+  match Process.run(command.program, command.args, 30.second) do
+    Ok(done) => done.stdout.trim
+    Error(_) => ""
+  end
+end
+
+foul describeMachine -> Machine do
+  let cpu = System.linux?
+    then FS.File.read("/proc/cpuinfo").or("").lines
+      .find { |line| line.startsWith?("model name") }
+      .into { |line| line.split(": ").at(1) }
+      .or("unknown")
+    else output(Command { program: "sysctl", args: ["-n", "machdep.cpu.brand_string"] })
+  let cores = output(Command { program: "getconf", args: ["_NPROCESSORS_ONLN"] }).to(Integer).or(0)
+  let memoryMb = System.linux?
+    then FS.File.read("/proc/meminfo").or("").lines
+      .find { |line| line.startsWith?("MemTotal:") }
+      .into { |line| line.split(" ").filter { |part| !part.empty? }.at(1) }
+      .into { |kb| kb.to(Integer) }
+      .map { |kb| kb / 1024 }
+    else output(Command { program: "sysctl", args: ["-n", "hw.memsize"] }).to(Integer).map { |b| b / 1048576 }
+  let kernel = output(Command { program: "uname", args: ["-sr"] })
+
+  Machine { id: env("BENCH_MACHINE", "local"), cpu: cpu, cores: cores, memoryMb: memoryMb, kernel: kernel }
+end
+
+foul directoryFor(work: String, implementation: Implementation, benchmark: Benchmark) -> String do
+  "${work}/${implementation.name}/${benchmark.name}"
+end
+
+main do
+  let work = env("BENCH_WORK", "build")
+  let resultsDirectory = env("BENCH_RESULTS", "results")
+  let rounds = env("BENCH_ROUNDS", "15").to(Integer).or(15)
+  let seed = optionalEnv("BENCH_SEED").into { |s| s.to(Integer) }.or(Time.monotonicNanos() % 1000000007)
+  let only = optionalEnv("BENCH_ONLY").map { |names| names.split(",").map(&.trim) }
+  let chosen = Suite.benchmarks.filter { |b| only.map { |names| names.contains?(b.name) }.or(true) }
+  let measureMemory = gnuTime?
+  let started = DateTime.utcNow().iso
+
+  var failures : [Failure] = []
+  var compiles : [Compile] = []
+  var versions : [Version] = []
+  var runnable : [(Benchmark, Implementation)] = []
+
+  # Which runtimes answer, and what version they are.
+  let available = providedImplementations.filter do |implementation|
+    match firstLine(versionCommand(implementation.language)) do
+      Just(version) => do
+        versions.push!(Version {
+          implementation: implementation.name,
+          language: languageName(implementation.language),
+          version: version,
+          sha: shaOf(implementation)
+        })
+        true
+      end
+      None => do
+        failures.push!(Failure { benchmark: "", implementation: implementation.name, round: 0,
+                                 reason: "runtime not available" })
+        false
+      end
+    end
+  end
+
+  # Build every entry once; a failed build leaves that entry out.
+  let erlang = available.find { |i| i.language == Erlang }
+  let pairs = chosen.reduce([]) { |all, b| [...all, ...available.map { |i| (b, i) }] }
+  let withControl = erlang.map { |e| [...pairs, (Suite.control, e)] }.or(pairs)
+  withControl.each do |(benchmark, implementation)|
+    let directory = directoryFor(work, implementation, benchmark)
+    FS.Directory.create(directory)
+    match buildCommand(benchmark, implementation.language, directory) do
+      None => runnable.push!((benchmark, implementation))
+      Just(command) => do
+        match run(command, false) do
+          Finished(_, _, nanos, _) => do
+            runnable.push!((benchmark, implementation))
+            if implementation.language != Erlang && implementation.language != Elixir
+              compiles.push!(Compile { benchmark: benchmark.name, implementation: implementation.name,
+                                       nanos: nanos })
+            end
+          end
+          Broken(why) => do
+            failures.push!(Failure { benchmark: benchmark.name, implementation: implementation.name,
+                                     round: 0, reason: "build failed: ${why}" })
+          end
+        end
+      end
+    end
+  end
+
+  # Round 0 is the warmup and is not recorded. In every round, each
+  # benchmark's implementations run in a freshly shuffled order.
+  let groups = [...chosen, Suite.control].map do |benchmark|
+    (benchmark, expectedLines(benchmark), runnable.filter { |(b, _)| b.name == benchmark.name }.map { |(_, i)| i })
+  end
+  var generator = Random.seeded(seed)
+  var samples : Map<String, [Sample]> = {}
+  (0..rounds).each do |round|
+    IO.printLine("round ${round} of ${rounds}")
+    groups.each do |(benchmark, expected, members)|
+      let (order, advanced) = generator.shuffle(members)
+      generator = advanced
+      order.mapIndexed { |implementation, position| (implementation, position) }.each do |(implementation, position)|
+        let directory = directoryFor(work, implementation, benchmark)
+        let command = runCommand(benchmark, implementation.language, directory)
+        let outcome = run(command, measureMemory)
+        let key = "${benchmark.name}\t${implementation.name}"
+        match outcome do
+          Finished(stdout, stderr, processNs, _) => do
+            match kernelTime(stdout, expected) do
+              Ok(kernelNs) => do
+                if round > 0
+                  let sample = Sample { round: round, order: position, kernelNs: kernelNs,
+                                        processNs: processNs, rssKb: peakMemory(stderr) }
+                  samples = samples.put(key, [...samples.get(key).or([]), sample])
+                end
+              end
+              Error(why) => do
+                failures.push!(Failure { benchmark: benchmark.name, implementation: implementation.name,
+                                         round: round, reason: why })
+              end
+            end
+          end
+          Broken(why) => do
+            failures.push!(Failure { benchmark: benchmark.name, implementation: implementation.name,
+                                     round: round, reason: why })
+          end
+        end
+      end
+    end
+  end
+
+  let results = samples.entries.map do |(key, list)|
+    let parts = key.split("\t")
+    Samples { benchmark: parts.at(0).or(""), implementation: parts.at(1).or(""), samples: list }
+  end
+  let session = Session { date: Date.utcToday().iso, started: started, seed: seed, rounds: rounds }
+  let file = SessionFile {
+    schema: 1,
+    session: session,
+    machine: describeMachine,
+    implementations: versions,
+    results: results.sortBy { |r| "${r.benchmark}\t${r.implementation}" },
+    compiles: compiles,
+    failures: failures
+  }
+  FS.Directory.create(resultsDirectory)
+  let path = "${resultsDirectory}/${session.date}-${file.machine.id}.json"
+  FS.File.write(path, JSON.stringify(file) + "\n")
+  IO.printLine("wrote ${path}: ${results.count} result sets, ${failures.count} failures")
+  failures.each { |f| IO.printError("failure: ${f.benchmark} ${f.implementation} round ${f.round}: ${f.reason}") }
+end
