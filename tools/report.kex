@@ -328,7 +328,7 @@ ${prevChart(sessions, benchmark.name)}
 <a class="brand" href="https://kex.run">kex</a>
 <span class="brand-sub">bench</span>
 <span class="spacer"></span>
-<nav class="top-links" aria-label="Links"><a href="https://docs.kex.run">Docs</a><a href="https://github.com/kexhq/bench">GitHub</a></nav>
+<nav class="top-links" aria-label="Links"><a href="https://kex.run">kex.run</a><a href="https://docs.kex.run">Docs</a><a href="https://github.com/kexhq/bench">GitHub</a></nav>
 </div>
 </header>
 <main class="wrap">
@@ -348,6 +348,7 @@ ${sections.join("\n")}
 <div class="wrap foot-inner">
 <p class="foot-heading">How to read this</p>
 <p>Kernel time is what each program measures around its own work, after a warmup run; process time includes starting the runtime. Every ratio compares runs made in the same round, seconds apart. <a href="https://github.com/kexhq/bench/blob/main/docs/design.md">How it is measured</a> · <a href="https://github.com/kexhq/bench/tree/main/results">raw results</a></p>
+<p>Kex is a typed functional language for the BEAM: <a href="https://kex.run">kex.run</a> · <a href="https://docs.kex.run">docs</a> · <a href="https://github.com/kexhq/kex">source</a></p>
 </div>
 </footer>
 </body>
