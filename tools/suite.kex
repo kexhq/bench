@@ -3,15 +3,21 @@ module Suite
 # What the suite runs: the benchmarks, the languages, and how each
 # implementation of a benchmark is built and started.
 
+# What a benchmark is judged by: the time its kernel reports, or, where there
+# is no kernel (`startup`), the whole process from start to exit.
+type Timing = KernelTime | ProcessTime
+
 # One benchmark: the directory holding its entries (one subdirectory per
 # language) and its `expected.txt`, the file name every entry shares, the
-# argument the suite passes, and the Elixir module its entry defines.
+# argument the suite passes, the Elixir module its entry defines, and what it
+# is timed by.
 record Benchmark do
   name         : String
   directory    : String
   stem         : String
   argument     : String
   elixirModule : String = ""
+  timing       : Timing = KernelTime
 end
 
 let benchmark(name: String, stem: String, argument: String, elixirModule: String) -> Benchmark do
@@ -26,7 +32,12 @@ let benchmarks -> [Benchmark] = [
   benchmark("process-ring", "process_ring", "500000", "ProcessRing"),
   benchmark("pidigits", "pidigits", "5000", "Pidigits"),
   benchmark("map-heavy", "map_heavy", "200000", "MapHeavy"),
-  benchmark("pipeline", "pipeline", "5000000", "Pipeline")
+  benchmark("pipeline", "pipeline", "5000000", "Pipeline"),
+  benchmark("string-build", "string_build", "300000", "StringBuild"),
+  benchmark("regex-redux", "regex_redux", "500000", "RegexRedux"),
+  benchmark("fannkuch-redux", "fannkuch_redux", "10", "FannkuchRedux"),
+  benchmark("spectral-norm", "spectral_norm", "1000", "SpectralNorm"),
+  Benchmark { ...benchmark("startup", "startup", "world", "Startup"), timing: ProcessTime }
 ]
 
 # The control: a fixed Erlang program, measured every round beside the

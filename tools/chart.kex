@@ -60,7 +60,13 @@ let escape(text: String) -> String do
 end
 
 let fixed(value: Float, digits: Integer) -> String do
-  let format = digits == 0 then Number.format`0` else (digits == 1 then Number.format`0.0` else Number.format`0.00`)
+  let format = match digits do
+    0 => Number.format`0`
+    1 => Number.format`0.0`
+    2 => Number.format`0.00`
+    3 => Number.format`0.000`
+    _ => Number.format`0.0000`
+  end
   value.to(String, format).or("")
 end
 
@@ -68,6 +74,16 @@ end
 # 100, none above.
 let readable(value: Float) -> String do
   value < 10.0 then fixed(value, 2) else (value < 100.0 then fixed(value, 1) else fixed(value, 0))
+end
+
+# An axis label on an even scale: as many decimals as the gap between
+# gridlines needs, so neighbouring labels never read the same (1.000×, 1.005×).
+let axisLabel(value: Float, chart: Chart, bounds: (Float, Float)) -> String do
+  return readable(value) if chart.logScale?
+  let (low, high) = bounds
+  let step = ((high - low) / 4.0).max(0.000001)
+  let needed = Math.ceil(0.0 - Math.log10(step)).to(Integer).or(0)
+  fixed(value, needed.max(readable(value).split(".").at(1).map(&.count).or(0)).min(4))
 end
 
 let allValues(chart: Chart) -> [Float] do
@@ -126,7 +142,7 @@ let grid(chart: Chart, bounds: (Float, Float)) -> String do
   ticks(chart, bounds).map do |value|
     let y = fixed(yPixel(value, chart, bounds), 1)
     let line = "<line class=\"grid\" x1=\"${LEFT}\" x2=\"${WIDTH - RIGHT}\" y1=\"${y}\" y2=\"${y}\"/>"
-    let label = "<text class=\"axis\" x=\"${LEFT - 8}\" y=\"${y}\" text-anchor=\"end\" dominant-baseline=\"middle\">${readable(value)}${chart.unit}</text>"
+    let label = "<text class=\"axis\" x=\"${LEFT - 8}\" y=\"${y}\" text-anchor=\"end\" dominant-baseline=\"middle\">${axisLabel(value, chart, bounds)}${chart.unit}</text>"
     line + label
   end.join("")
 end
