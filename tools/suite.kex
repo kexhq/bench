@@ -22,7 +22,11 @@ end
 let benchmarks -> [Benchmark] = [
   benchmark("binary-trees", "binary_trees", "16", "BinaryTrees"),
   benchmark("nbody", "nbody", "500000", "NBody"),
-  benchmark("json-roundtrip", "json_roundtrip", "50000", "JsonRoundtrip")
+  benchmark("json-roundtrip", "json_roundtrip", "50000", "JsonRoundtrip"),
+  benchmark("process-ring", "process_ring", "500000", "ProcessRing"),
+  benchmark("pidigits", "pidigits", "5000", "Pidigits"),
+  benchmark("map-heavy", "map_heavy", "200000", "MapHeavy"),
+  benchmark("pipeline", "pipeline", "5000000", "Pipeline")
 ]
 
 # The control: a fixed Erlang program, measured every round beside the

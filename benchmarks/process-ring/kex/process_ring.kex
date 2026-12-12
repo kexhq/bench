@@ -1,0 +1,50 @@
+# The token passes from worker to worker; each worker knows only the next.
+type Ring = Wire(Process<Ring>) | Token(Integer)
+
+let RING = 503
+
+foul pass(id: Integer, neighbour: Process<Ring>, done: Process<Integer>) do
+  receive do
+    Token(0) => done.send(id)
+    Token(n) => do
+      neighbour.send(Token(n - 1))
+      pass(id, neighbour, done)
+    end
+    Wire(_)  => pass(id, neighbour, done)
+  end
+end
+
+# A worker waits to be told its neighbour, then passes tokens on.
+foul worker(id: Integer, done: Process<Integer>) -> Process<Ring> do
+  spawn do
+    receive do
+      Wire(neighbour) => pass(id, neighbour, done)
+      Token(_)   => Void
+    end
+  end
+end
+
+foul kernel(hops: Integer) -> Integer do
+  let done: Process<Integer> = Process.self
+  let workers = (1..RING).map { |id| worker(id, done) }
+  let neighbours = [...workers.drop(1), ...workers.take(1)]
+  workers.zip(neighbours).each { |(w, neighbour)| w.send(Wire(neighbour)) }
+  if let Just(first) = workers.first
+    first.send(Token(hops))
+  end
+  let finisher = receive do
+    id => id
+  end
+  workers.each { |w| Process.exit(w, :kill) }
+  finisher
+end
+
+main(args) do
+  let hops = args.first.into { |a| a.to(Integer) }.or(500000)
+  kernel(hops)
+  let started = Time.monotonicNanos()
+  let finisher = kernel(hops)
+  let elapsed = Time.monotonicNanos() - started
+  IO.printLine(finisher)
+  IO.printLine("bench kernel_ns=${elapsed}")
+end

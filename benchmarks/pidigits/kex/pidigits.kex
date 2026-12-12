@@ -1,0 +1,28 @@
+# The digits of pi from the unbounded spigot (Gibbons), on arbitrary-precision
+# integers. `found` collects digits newest first.
+let spigot(left: Integer, k: Integer, acc: Integer, den: Integer, num: Integer, found: [Integer]) -> [Integer] do
+  return found.reverse if left == 0
+  let term = k + 1
+  let odd = term * 2 + 1
+  let acc2 = (acc + num * 2) * odd
+  let den2 = den * odd
+  let num2 = num * term
+  return spigot(left, term, acc2, den2, num2, found) if num2 > acc2
+  let digit = (num2 * 3 + acc2) / den2
+  return spigot(left, term, acc2, den2, num2, found) if digit != (num2 * 4 + acc2) / den2
+
+  spigot(left - 1, term, (acc2 - den2 * digit) * 10, den2, num2 * 10, [digit | found])
+end
+
+let kernel(count: Integer) -> [Integer] = spigot(count, 0, 0, 1, 1, [])
+
+main(args) do
+  let count = args.first.into { |a| a.to(Integer) }.or(5000)
+  kernel(count)
+  let started = Time.monotonicNanos()
+  let digits = kernel(count)
+  let elapsed = Time.monotonicNanos() - started
+  IO.printLine(digits.drop(digits.count - 10).map { |d| d.to(String).or("") }.join(""))
+  IO.printLine(digits.sum)
+  IO.printLine("bench kernel_ns=${elapsed}")
+end
