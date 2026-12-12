@@ -1,0 +1,22 @@
+# Insert, update, delete and look up on one large map, each step a new map.
+let kernel(count: Integer) -> [Integer] do
+  let empty: Map<Integer, Integer> = {}
+  let inserted = (0..count - 1).reduce(empty) { |m, i| m.put((i * 7919) % count, i) }
+  let updated = (0..2 * count - 1).reduce(inserted) do |m, i|
+    m.update((i * 31) % count) { |v| v + i % 7 }
+  end
+  let pruned = (0..(count - 1) / 3).reduce(updated) { |m, i| m.delete(i * 3) }
+  let total = (0..count - 1).reduce(0) { |sum, i| sum + pruned.get((i * 13) % count, 0) }
+
+  [pruned.count, total]
+end
+
+main(args) do
+  let count = args.first.into { |a| a.to(Integer) }.or(200000)
+  kernel(count)
+  let started = Time.monotonicNanos()
+  let results = kernel(count)
+  let elapsed = Time.monotonicNanos() - started
+  results.each { |n| IO.printLine(n) }
+  IO.printLine("bench kernel_ns=${elapsed}")
+end
