@@ -447,7 +447,7 @@ reads every schema version it has ever produced.
 
 ```
 on:
-  schedule: daily at 03:00 UTC
+  schedule: daily at 03:37 UTC
   workflow_dispatch: (optional inputs: kex SHA, benchmarks to run)
 
 jobs:
