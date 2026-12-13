@@ -13,8 +13,10 @@ name: Bench
 # request: the site marks it, so a competitor getting faster is not mistaken
 # for Kex getting slower.
 on:
+  # Off the hour: GitHub delays or drops scheduled runs at the top of the
+  # hour, when everyone's are due, and the first daily run never started.
   schedule:
-    - cron: "0 3 * * *"
+    - cron: "37 3 * * *"
   workflow_dispatch:
     inputs:
       rounds:
