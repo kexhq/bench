@@ -27,7 +27,7 @@ bench.kex.run is a static site, rebuilt daily, that shows:
   user of that language would write it, under the configuration its
   production users run. Anyone who disagrees can read the source and send a
   pull request.
-- **Cheap to run.** One scheduled workflow, a static site, no database, no
+- **Cheap to run.** One daily workflow, a static site, no database, no
   server.
 - **Kex all the way.** The driver, the statistics and the site generator are
   Kex programs. No Python, JavaScript or TypeScript (see CLAUDE.md), including
@@ -336,10 +336,9 @@ Every result records a **machine ID** (hostname, CPU model, core count,
 memory, kernel). A machine change is a marked break on every chart; because
 all charts plot same-session ratios, the series stays comparable across it.
 
-**Self-hosted runner security.** The `bench` runner only runs the scheduled
-and manually dispatched workflows of the bench repository, never workflows
-triggered by pull requests, because a self-hosted runner executes whatever
-code a job gives it.
+**Self-hosted runner security.** The `bench` runner only runs the dispatched
+workflows of the bench repository, never workflows triggered by pull
+requests, because a self-hosted runner executes whatever code a job gives it.
 
 ## Repository layout
 
@@ -447,8 +446,8 @@ reads every schema version it has ever produced.
 
 ```
 on:
-  schedule: daily at 03:37 UTC
-  workflow_dispatch: (optional inputs: kex SHA, benchmarks to run)
+  workflow_dispatch: daily at 03:37 UTC by an external cron job, or by hand
+                     (optional inputs: kex SHA, benchmarks to run)
 
 jobs:
   session:           runs-on: ubuntu-latest   (phase 2: [self-hosted, bench])
