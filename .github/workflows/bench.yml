@@ -1,6 +1,9 @@
 name: Bench
 
-# Runs a session every day and publishes bench.kex.run.
+# Runs a session every day and publishes bench.kex.run. The daily session is
+# dispatched by a cron job on a server of ours at 03:37 UTC, not by a
+# `schedule:` trigger: GitHub started scheduled runs many hours late or not at
+# all.
 #
 # A session builds kex at main's HEAD (kex@head) and at the commit the
 # previous session measured (kex@prev), runs every implementation of every
@@ -13,10 +16,6 @@ name: Bench
 # request: the site marks it, so a competitor getting faster is not mistaken
 # for Kex getting slower.
 on:
-  # Off the hour: GitHub delays or drops scheduled runs at the top of the
-  # hour, when everyone's are due, and the first daily run never started.
-  schedule:
-    - cron: "37 3 * * *"
   workflow_dispatch:
     inputs:
       rounds:
