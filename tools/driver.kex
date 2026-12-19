@@ -115,7 +115,7 @@ foul run(command: Command, measureMemory: Bool) -> Outcome do
     then ("/usr/bin/time", ["-f", "rss_kb=%M", command.program, ...command.args])
     else (command.program, command.args)
   let started = Time.monotonicNanos()
-  let result = Process.run(program, args, RUN_TIMEOUT)
+  let result = System.run(program, args, RUN_TIMEOUT)
   let elapsed = Time.monotonicNanos() - started
 
   match result do
@@ -153,7 +153,7 @@ foul expectedLines(benchmark: Benchmark) -> [String] do
 end
 
 foul firstLine(command: Command) -> String? do
-  match Process.run(command.program, command.args, 30.second) do
+  match System.run(command.program, command.args, 30.second) do
     Ok(done) when done.exitCode == 0 => (done.stdout + done.stderr).trim.lines.first
     _                                => None
   end
@@ -186,7 +186,7 @@ foul shaOf(implementation: Implementation) -> String? do
 end
 
 foul output(command: Command) -> String do
-  match Process.run(command.program, command.args, 30.second) do
+  match System.run(command.program, command.args, 30.second) do
     Ok(done) => done.stdout.trim
     Error(_) => ""
   end

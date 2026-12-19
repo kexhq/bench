@@ -35,7 +35,7 @@ foul kernel(hops: Integer) -> Integer do
   let finisher = receive do
     id => id
   end
-  workers.each { |w| Process.exit(w, :kill) }
+  workers.each { |w| w.kill(:kill) }
   finisher
 end
 
