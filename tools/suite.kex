@@ -122,18 +122,37 @@ let buildCommand(benchmark: Benchmark, language: Language, directory: String) ->
   end
 end
 
+# The minimum heap, in words, of the process that runs a BEAM entry's
+# `main` (Kex, Erlang and Elixir alike; the control keeps the default). A
+# kernel's time otherwise depends on how far `main` happened to grow the heap
+# before the clock started: that decides how often the collector runs during
+# the kernel and copies its input again. An unrelated allocation in `main`
+# moved pipeline's Erlang kernel from 32 to 21 ms (kexhq/kex#1279). Users set
+# this as they tune their own systems; only this process gets it, so a
+# benchmark spawning many processes is not multiplied by it. 16M words (128
+# MB on 64-bit) holds the largest input, pipeline's 5M-element list.
+let MAIN_HEAP_WORDS = 16000000
+
+# What sets that heap first, in Erlang, then in Elixir.
+let erlMainHeap(benchmark: Benchmark) -> String do
+  benchmark.name == control.name then "" else "process_flag(min_heap_size, ${MAIN_HEAP_WORDS}), "
+end
+let elixirMainHeap(benchmark: Benchmark) -> String do
+  benchmark.name == control.name then "" else "Process.flag(:min_heap_size, ${MAIN_HEAP_WORDS}); "
+end
+
 # How every BEAM entry is started: the same `erl` flags for Kex and Erlang,
 # as `kex` itself starts a compiled program, with the arguments as binaries.
-let erlMain(entry: String, directory: String, argument: String) -> Command do
-  let call = "${entry}:main([list_to_binary(A) || A <- init:get_plain_arguments()]), halt()."
+let erlMain(benchmark: Benchmark, entry: String, directory: String, argument: String) -> Command do
+  let call = "${erlMainHeap(benchmark)}${entry}:main([list_to_binary(A) || A <- init:get_plain_arguments()]), halt()."
   let flags = ["+Bi", "-noshell", "-pa", directory, "-eval", call, "-extra", argument]
   Command { program: "erl", args: flags }
 end
 
 # How an Elixir entry is started: through `elixir`, as Elixir users start
 # their programs, with its modules compiled ahead.
-let elixirMain(entry: String, directory: String, argument: String) -> Command do
-  let call = "${entry}.main(System.argv())"
+let elixirMain(benchmark: Benchmark, entry: String, directory: String, argument: String) -> Command do
+  let call = "${elixirMainHeap(benchmark)}${entry}.main(System.argv())"
   Command { program: "elixir", args: ["-pa", directory, "-e", call, argument] }
 end
 
@@ -143,9 +162,9 @@ let runCommand(benchmark: Benchmark, language: Language, directory: String) -> C
   let argument = benchmark.argument
 
   match language do
-    KexLanguage(_) => erlMain("kex_${benchmark.stem}", directory, argument)
-    Erlang         => erlMain(benchmark.stem, directory, argument)
-    Elixir         => elixirMain(benchmark.elixirModule, directory, argument)
+    KexLanguage(_) => erlMain(benchmark, "kex_${benchmark.stem}", directory, argument)
+    Erlang         => erlMain(benchmark, benchmark.stem, directory, argument)
+    Elixir         => elixirMain(benchmark, benchmark.elixirModule, directory, argument)
     Ruby           => Command { program: "ruby", args: ["--yjit", file, argument] }
     Python         => Command { program: "python3", args: [file, argument] }
     Node           => Command { program: "node", args: [file, argument] }
@@ -157,14 +176,17 @@ let runCommand(benchmark: Benchmark, language: Language, directory: String) -> C
 end
 
 # Erlang has no `--version`: this prints the OTP release.
-let otpRelease -> String = "io:format(\"OTP ~s~n\", [erlang:system_info(otp_release)]), halt()."
+# The main heap goes with it, so the site marks the day it changed.
+let otpRelease -> String do
+  "io:format(\"OTP ~s, main heap ${MAIN_HEAP_WORDS} words~n\", [erlang:system_info(otp_release)]), halt()."
+end
 
 # The command that prints the runtime's version.
 let versionCommand(language: Language) -> Command do
   match language do
     KexLanguage(kex) => Command { program: kex, args: ["--version"] }
     Erlang           => Command { program: "erl", args: ["-noshell", "-eval", otpRelease] }
-    Elixir           => Command { program: "elixir", args: ["-e", "IO.puts(\"Elixir #{System.version()}\")"] }
+    Elixir           => Command { program: "elixir", args: ["-e", "IO.puts(\"Elixir #{System.version()}, main heap ${MAIN_HEAP_WORDS} words\")"] }
     Ruby             => Command { program: "ruby", args: ["--yjit", "--version"] }
     Python           => Command { program: "python3", args: ["--version"] }
     Node             => Command { program: "node", args: ["--version"] }
