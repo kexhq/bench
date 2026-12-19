@@ -1,7 +1,9 @@
 # kexhq/bench
 
 The source of <https://bench.kex.run>: how fast Kex is, against Erlang,
-Elixir, Ruby, Python, Node and Bun on the same programs, measured every day.
+Elixir, Ruby, Python, Node and Bun on the same programs, measured every day,
+with C, Rust and Haskell as the native-code reference where they have an
+entry.
 
 Every number on the site compares runs made in the same session on the same
 machine, interleaved round by round in a shuffled order, so a slow or noisy

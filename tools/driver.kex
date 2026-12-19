@@ -13,6 +13,7 @@
 #   BENCH_ONLY                       benchmark names to run, comma-separated
 #   BENCH_WORK                       where builds go ("build")
 #   BENCH_RESULTS                    where the result file goes ("results")
+#   CC                               the C compiler for the C entries ("cc")
 #
 # docs/design.md explains what is measured and why.
 
@@ -102,6 +103,9 @@ let languageName(language: Language) -> String do
     Python         => "python"
     Node           => "node"
     Bun            => "bun"
+    C(_)           => "c"
+    Rust           => "rust"
+    Haskell        => "haskell"
   end
 end
 
@@ -169,7 +173,7 @@ foul providedImplementations -> [Implementation] do
         None       => found
       end
     end
-  let others = [Erlang, Elixir, Ruby, Python, Node, Bun].map do |language|
+  let others = [Erlang, Elixir, Ruby, Python, Node, Bun, C(env("CC", "cc")), Rust, Haskell].map do |language|
     Implementation { name: languageName(language), language: language }
   end
 
@@ -263,7 +267,12 @@ main do
 
   # Build every entry once; a failed build leaves that entry out.
   let erlang = available.find { |i| i.language == Erlang }
-  let pairs = chosen.reduce([]) { |all, b| [...all, ...available.map { |i| (b, i) }] }
+  let pairs = chosen.reduce([]) do |all, b|
+    let entries = available.filter do |i|
+      !reference?(i.language) || FS.File.exists?(source(b, i.language))
+    end
+    [...all, ...entries.map { |i| (b, i) }]
+  end
   let withControl = erlang.map { |e| [...pairs, (Suite.control, e)] }.or(pairs)
   withControl.each do |(benchmark, implementation)|
     let directory = directoryFor(work, implementation, benchmark)
@@ -274,7 +283,7 @@ main do
         match run(command, false) do
           Finished(_, _, nanos, _) => do
             runnable.push!((benchmark, implementation))
-            if implementation.language != Erlang && implementation.language != Elixir
+            if kexBinary(implementation).set?
               compiles.push!(Compile { benchmark: benchmark.name, implementation: implementation.name,
                                        round: 0, nanos: nanos })
             end

@@ -16,7 +16,9 @@ bench.kex.run is a static site, rebuilt daily, that shows:
 
 1. whether Kex got slower or faster, and which commit did it;
 2. where Kex stands against Erlang, Elixir, Ruby, Python, Node and Bun on
-   the same programs, and how that is trending.
+   the same programs, and how that is trending;
+3. how far it is from code compiled ahead to native code: C, Rust and
+   Haskell, the reference a native Kex backend has to match.
 
 ## Goals
 
@@ -72,6 +74,7 @@ A session is one daily run on one machine. It measures several
 | `kex@prev` | the SHA of the previous session's `kex@head` | the daily regression check |
 | `kex@anchor` | a fixed old release (e.g. v0.5.0) | the long-term trend |
 | `erlang`, `elixir`, `ruby`, `python`, `node`, `bun` | the other languages | cross-language ratios |
+| `c`, `rust`, `haskell` | native-code references, where a benchmark has their entry | the target for native Kex |
 | `control` | a frozen Erlang program, never edited | machine health |
 
 ### Rounds and interleaving
@@ -268,6 +271,17 @@ choice, to be confirmed when the suite is written:
 | Python | CPython default build (its experimental JIT and free-threading off, since they are off by default) |
 | Node | default flags |
 | Bun | default flags |
+| C | GCC, `-O2 -ffp-contract=off` (every spec fixes float expressions as written; a fused multiply-add changes them). The compiler is `$CC` |
+| Rust | `rustc -C opt-level=3`, edition 2021, standard library only |
+| Haskell | GHC `-O2`, `base` only |
+
+**Native references.** C, Rust and Haskell have entries only for the
+benchmarks written in them so far (nbody and spectral-norm); a benchmark
+without one is not run for that language, and is not a failure. They appear
+in each benchmark's table but not on the charts: nine series is more than one
+chart can tell apart. Haskell is the closest of the three to Kex, being
+functional and immutable, and its entries are written that way, with
+records and lists.
 
 Versions are pinned in `.github/workflows/bench.yml` and recorded in every
 result file by the driver. A runtime upgrade is a deliberate pull request
