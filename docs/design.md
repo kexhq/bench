@@ -330,6 +330,20 @@ time to compile the whole suite, and pairs kex@head with kex@prev round by
 round, exactly as run times are paired; a compile slowdown beyond the
 threshold appears in the regression list like a runtime one.
 
+### One line with -e
+
+Then every implementation whose language runs a line from its command line
+(`kex -e`, `erl -eval`, `elixir -e`, `ruby -e`, `python3 -c`, `node -e`,
+`bun -e`, `ghc -e`; `Suite.evalCommand`) runs one, printing `round + 2`, in
+an untimed round 0 and `BENCH_COMPILE_ROUNDS` shuffled rounds. The time is
+the whole process, from start to exit: what a quick check from the shell
+costs, start-up and compiling the line included, which compiling the suite
+hides. Each round's line is new, so no cache answers it, and a wrong answer
+is a failure. Each runtime uses its run configuration (YJIT for Ruby), but
+the BEAM gets no main-process heap, as the line allocates nothing. kex@head
+is paired with kex@prev round by round, and a slowdown beyond the threshold
+appears in the regression list. C and Rust have no such mode.
+
 ## Hardware
 
 **Decision.** The design does not depend on which machine runs the

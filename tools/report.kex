@@ -28,6 +28,7 @@ record Loaded do
   versions : Map<String, String>
   runs     : Map<String, [Run]>
   compiles : [CompileRun]
+  evals    : [CompileRun]   # `kex -e`
   failures : Integer
 end
 
@@ -64,6 +65,8 @@ record Session do
   summaries      : [Summary]
   compileSeconds : Stats.Estimate?   # kex@head compiling the whole suite
   compileVsPrev  : Stats.Estimate?   # the same, over kex@prev's
+  evalMs         : Stats.Estimate?   # kex@head running one line with `kex -e`
+  evalVsPrev     : Stats.Estimate?   # the same, over kex@prev's
 end
 
 # The implementations on the cross-language charts, in their fixed color
@@ -99,6 +102,18 @@ let items(value: JSON.Value, key: String) -> [JSON.Value] = field(value, key).in
 
 let key(benchmark: String, implementation: String) -> String = "${benchmark}\t${implementation}"
 
+# The timed runs a session file lists under `key`: compiles, or `-e` runs.
+let timedRuns(document: JSON.Value, key: String) -> [CompileRun] do
+  items(document, key).map do |entry|
+    CompileRun {
+      benchmark: text(entry, "benchmark"),
+      implementation: text(entry, "implementation"),
+      round: number(entry, "round").or(0),
+      nanos: number(entry, "nanos").or(0)
+    }
+  end
+end
+
 let decode(name: String, document: JSON.Value) -> Loaded do
   let session = field(document, "session").or({})
   let machine = field(document, "machine").or({})
@@ -116,14 +131,6 @@ let decode(name: String, document: JSON.Value) -> Loaded do
     end
     all.put(key(text(entry, "benchmark"), text(entry, "implementation")), samples)
   end
-  let compiles = items(document, "compiles").map do |entry|
-    CompileRun {
-      benchmark: text(entry, "benchmark"),
-      implementation: text(entry, "implementation"),
-      round: number(entry, "round").or(0),
-      nanos: number(entry, "nanos").or(0)
-    }
-  end
 
   Loaded {
     name: name,
@@ -132,7 +139,8 @@ let decode(name: String, document: JSON.Value) -> Loaded do
     machine: text(machine, "id"),
     versions: versions,
     runs: runs,
-    compiles: compiles,
+    compiles: timedRuns(document, "compiles"),
+    evals: timedRuns(document, "evals"),
     failures: items(document, "failures").count
   }
 end
@@ -185,8 +193,17 @@ end
 # The time `implementation` took to compile the whole suite in each timed
 # round, by round.
 let compileTotals(loaded: Loaded, implementation: String) -> Map<Integer, Integer> do
+  totals(loaded.compiles, implementation)
+end
+
+# The same for `kex -e`, one run a round.
+let evalTotals(loaded: Loaded, implementation: String) -> Map<Integer, Integer> do
+  totals(loaded.evals, implementation)
+end
+
+let totals(timed: [CompileRun], implementation: String) -> Map<Integer, Integer> do
   let empty: Map<Integer, Integer> = {}
-  loaded.compiles
+  timed
     .filter { |c| c.implementation == implementation && c.round > 0 }
     .reduce(empty) { |all, c| all.put(c.round, all.get(c.round, 0) + c.nanos) }
 end
@@ -231,6 +248,7 @@ let summarize(loaded: Loaded) -> Session do
   end
 
   let headCompiles = compileTotals(loaded, "kex@head")
+  let headEvals = evalTotals(loaded, "kex@head")
 
   Session {
     loaded: loaded,
@@ -238,7 +256,9 @@ let summarize(loaded: Loaded) -> Session do
     spread: spread,
     summaries: summaries,
     compileSeconds: Stats.estimate(headCompiles.values.map { |n| n / 1000000000.0 }),
-    compileVsPrev: Stats.estimate(pairedTotals(headCompiles, compileTotals(loaded, "kex@prev")))
+    compileVsPrev: Stats.estimate(pairedTotals(headCompiles, compileTotals(loaded, "kex@prev"))),
+    evalMs: Stats.estimate(headEvals.values.map { |n| n / 1000000.0 }),
+    evalVsPrev: Stats.estimate(pairedTotals(headEvals, evalTotals(loaded, "kex@prev")))
   }
 end
 
@@ -327,42 +347,60 @@ let prevChart(sessions: [Session], benchmark: String) -> String do
   })
 end
 
-# kex@head's time to compile every Kex entry in the suite, per session.
-let compileChart(sessions: [Session]) -> String do
+# A time kex@head took, per session, in `unit`: what `pick` reads off each.
+let timeChart(sessions: [Session], pick: (Session) -> Stats.Estimate?, unit: String,
+              title: String, empty: String) -> String do
   let points = sessions.mapIndexed { |session, index| (session, index) }.reduce([]) do |all, (session, index)|
-    match session.compileSeconds do
+    match pick(session) do
       Just(e) => [...all, Chart.Point { x: index, y: e.value, low: Just(e.low), high: Just(e.high),
-                                        value: "${fixed(e.value)} s", detail: "${fixed(e.low)}–${fixed(e.high)} s" }]
+                                        value: "${fixed(e.value)} ${unit}", detail: "${fixed(e.low)}–${fixed(e.high)} ${unit}" }]
       None    => all
     end
   end
-  return "<p class=\"empty\">No session has timed compiling yet.</p>" if points.empty?
+  return "<p class=\"empty\">${empty}</p>" if points.empty?
 
   Chart.render(Chart.Chart {
-    title: "Seconds for kex@head to compile every Kex entry, lower is faster",
+    title: title,
     labels: sessions.map { |s| s.loaded.date },
     series: [Chart.Series { name: "kex@head", hue: 1, points: points }],
-    unit: " s"
+    unit: " ${unit}"
   })
 end
 
-# The same compiles against the previous day's kex, paired round by round.
-let compilePrevChart(sessions: [Session]) -> String do
+# The same against the previous day's kex, paired round by round.
+let prevChart(sessions: [Session], pick: (Session) -> Stats.Estimate?, title: String,
+              empty: String) -> String do
   let points = sessions.mapIndexed { |session, index| (session, index) }.reduce([]) do |all, (session, index)|
-    match session.compileVsPrev do
+    match pick(session) do
       Just(e) => [...all, Chart.Point { x: index, y: e.value, low: Just(e.low), high: Just(e.high),
                                         value: "${fixed(e.value)}×", detail: "${fixed(e.low)}–${fixed(e.high)}" }]
       None    => all
     end
   end
-  return "<p class=\"empty\">No session has compiled with kex@prev yet.</p>" if points.empty?
+  return "<p class=\"empty\">${empty}</p>" if points.empty?
 
   Chart.render(Chart.Chart {
-    title: "Compiling with kex@head against the previous day's kex, above 1 is slower",
+    title: title,
     labels: sessions.map { |s| s.loaded.date },
     series: [Chart.Series { name: "kex@head", hue: 1, points: points }],
     reference: Just(1.0)
   })
+end
+
+# Each implementation running one line with `-e` in `session`: its time,
+# fastest first. The implementations are whatever the session ran.
+let evalTable(session: Session) -> String do
+  let names = session.loaded.evals.map(&.implementation).uniq
+  let rows = names
+    .map { |n| (n, Stats.estimate(evalTotals(session.loaded, n).values.map { |ns| ns / 1000000.0 })) }
+    .filter { |(_, e)| e.set? }
+    .sortBy { |(_, e)| e.map(&.value).or(0.0) }
+    .map do |(n, e)|
+      "<tr><th scope=\"row\">${escape(n)}</th><td>${e.map { |x| interval(x, " ms") }.or("–")}</td></tr>"
+    end
+  return "" if rows.empty?
+
+  "<div class=\"table-scroll\"><table><thead><tr><th scope=\"col\">Implementation</th><th scope=\"col\">One line with -e (95% interval)</th></tr></thead><tbody>${rows.join("")}</tbody></table></div>"
 end
 
 let table(session: Session, benchmark: String) -> String do
@@ -384,7 +422,8 @@ let regressions(sessions: [Session]) -> String do
   let flagged = sessions.reverse.reduce([]) do |all, session|
     let compared = [
       ...session.summaries.map { |s| (s.benchmark, s.vsPrev) },
-      ("compiling the suite", session.compileVsPrev)
+      ("compiling the suite", session.compileVsPrev),
+      ("kex -e", session.evalVsPrev)
     ]
     compared.reduce(all) do |found, (subject, estimate)|
       match estimate do
@@ -476,8 +515,15 @@ ${regressions(sessions)}
 <section id="compile">
 <h2>Compile time</h2>
 <p>How long kex@head takes to compile every Kex entry in the suite, with its cache off, so each compile does all its work. Each session compiles the suite several times, in shuffled rounds alternating with the previous day's kex.</p>
-${compileChart(sessions)}
-${compilePrevChart(sessions)}
+${timeChart(sessions, &.compileSeconds, "s", "Seconds for kex@head to compile every Kex entry, lower is faster", "No session has timed compiling yet.")}
+${prevChart(sessions, &.compileVsPrev, "Compiling with kex@head against the previous day's kex, above 1 is slower", "No session has compiled with kex@prev yet.")}
+</section>
+<section id="eval">
+<h2>One line with -e</h2>
+<p>How long each language takes to run one line given on its command line (<code>kex -e</code>, <code>erl -eval</code>, <code>elixir -e</code>, <code>ruby -e</code>, <code>python3 -c</code>, <code>node -e</code>, <code>bun -e</code>, <code>ghc -e</code>), from starting to its exit: what a quick check costs. Each session runs it several times, in shuffled rounds, each round a line no round ran before, so no cache answers it.</p>
+${sessions.last.map(~evalTable).or("")}
+${timeChart(sessions, &.evalMs, "ms", "Milliseconds for kex@head to run one line with kex -e, lower is faster", "No session has timed kex -e yet.")}
+${prevChart(sessions, &.evalVsPrev, "kex -e with kex@head against the previous day's kex, above 1 is slower", "No session has timed kex -e with kex@prev yet.")}
 </section>
 ${sections.join("\n")}
 </main>

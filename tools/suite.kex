@@ -156,6 +156,25 @@ let runCommand(benchmark: Benchmark, language: Language, directory: String) -> C
   end
 end
 
+# The command that runs one line printing `round + 2`, as each language's
+# users run a quick check from the shell, in the configuration its runs use;
+# None for a language without one (C, Rust). A different line each round, so
+# no cache answers it.
+let evalCommand(language: Language, round: Integer) -> Command? do
+  let sum = "${round} + 2"
+  match language do
+    KexLanguage(kex) => Just(Command { program: kex, args: ["-e", "IO.printLine(${sum})"] })
+    Erlang           => Just(Command { program: "erl", args: ["-noshell", "-eval", "io:format(\"~p~n\", [${sum}]), halt()."] })
+    Elixir           => Just(Command { program: "elixir", args: ["-e", "IO.puts(${sum})"] })
+    Ruby             => Just(Command { program: "ruby", args: ["--yjit", "-e", "puts ${sum}"] })
+    Python           => Just(Command { program: "python3", args: ["-c", "print(${sum})"] })
+    Node             => Just(Command { program: "node", args: ["-e", "console.log(${sum})"] })
+    Bun              => Just(Command { program: "bun", args: ["-e", "console.log(${sum})"] })
+    Haskell          => Just(Command { program: "ghc", args: ["-e", "print (${sum})"] })
+    _                => None
+  end
+end
+
 # Erlang has no `--version`: this prints the OTP release.
 let otpRelease -> String = "io:format(\"OTP ~s~n\", [erlang:system_info(otp_release)]), halt()."
 
