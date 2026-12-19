@@ -82,8 +82,10 @@ record SessionFile do
   implementations : [Version]
   results         : [Samples]
   compiles        : [Compile]
+  evals           : [Compile]   # one line run with `-e` (Suite.evalCommand), per round; benchmark "eval"
   failures        : [Failure]
 end
+
 
 # What running a program once gave: its output, or why there is none.
 type Outcome = Finished(String, String, Integer, Integer) | Broken(String)
@@ -242,6 +244,7 @@ main do
 
   var failures : [Failure] = []
   var compiles : [Compile] = []
+  var evals : [Compile] = []
   var versions : [Version] = []
   var runnable : [(Benchmark, Implementation)] = []
 
@@ -373,6 +376,33 @@ main do
     end
   end
 
+  # `-e`: each implementation with one (Suite.evalCommand) runs one line, as
+  # a user runs a quick check from the shell, in shuffled rounds after an
+  # untimed round 0. It times starting up and compiling a line to its exit,
+  # which a compile of the suite hides. kex@head and kex@prev run the same
+  # line in a round, so their ratio is paired as run times are.
+  let evaluable = available.filter { |i| evalCommand(i.language, 0).set? }
+  (0..compileRounds).each do |round|
+    IO.printLine("eval round ${round} of ${compileRounds}")
+    let (order, advanced) = generator.shuffle(evaluable)
+    generator = advanced
+    order.each do |implementation|
+      let command = evalCommand(implementation.language, round).or(Command { program: "true", args: [] })
+      match run(command, false) do
+        Finished(out, _, nanos, _) when out.trim == "${round + 2}" => evals.push!(Compile {
+          benchmark: "eval", implementation: implementation.name, round: round, nanos: nanos
+        })
+        Finished(out, _, _, _) => failures.push!(Failure {
+          benchmark: "eval", implementation: implementation.name, round: round,
+          reason: "-e printed ${out.trim}, not ${round + 2}"
+        })
+        Broken(why) => failures.push!(Failure {
+          benchmark: "eval", implementation: implementation.name, round: round, reason: "-e failed: ${why}"
+        })
+      end
+    end
+  end
+
   let results = samples.entries.map do |(key, list)|
     let parts = key.split("\t")
     Samples { benchmark: parts.at(0).or(""), implementation: parts.at(1).or(""), samples: list }
@@ -385,6 +415,7 @@ main do
     implementations: versions,
     results: results.sortBy { |r| "${r.benchmark}\t${r.implementation}" },
     compiles: compiles,
+    evals: evals,
     failures: failures
   }
   FS.Directory.create(resultsDirectory)
