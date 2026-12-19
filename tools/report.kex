@@ -70,12 +70,17 @@ end
 # order. Erlang is the baseline every ratio is taken against.
 let LANGUAGES = [("kex@head", 1), ("elixir", 2), ("ruby", 3), ("python", 4), ("node", 5), ("bun", 6)]
 let BASELINE = "erlang"
+
+# The languages compiled ahead to native code, the reference native Kex must
+# match: in each benchmark's table, not on the charts (nine series is past
+# what one chart can tell apart).
+let REFERENCES = ["c", "rust", "haskell"]
 let KEX = "kex@head"
 
 # The page's title and summary, as kex.run titles its pages ("Installation
 # | Kex"), also used for link previews.
 let TITLE = "Benchmarks | Kex"
-let DESCRIPTION = "How fast Kex is against Erlang, Elixir, Ruby, Python, Node and Bun, measured every day on the same machine."
+let DESCRIPTION = "How fast Kex is against Erlang, Elixir, Ruby, Python, Node and Bun, with C, Rust and Haskell as the native reference, measured every day on the same machine."
 let CANONICAL = "https://bench.kex.run/"
 
 # A session whose control varies more than this is unreliable.
@@ -213,7 +218,7 @@ end
 
 let summarize(loaded: Loaded) -> Session do
   let spread = Stats.spread(runsOf(loaded, Suite.control.name, BASELINE).map { |r| r.kernelNs * 1.0 })
-  let names = ["kex@head", "kex@prev", "kex@anchor", BASELINE, ...LANGUAGES.drop(1).map { |(n, _)| n }]
+  let names = ["kex@head", "kex@prev", "kex@anchor", BASELINE, ...LANGUAGES.drop(1).map { |(n, _)| n }, ...REFERENCES]
   let summaries = Suite.benchmarks.map do |benchmark|
     let present = names.filter { |n| !runsOf(loaded, benchmark.name, n).empty? }
     let head = runsOf(loaded, benchmark.name, "kex@head")
@@ -460,7 +465,7 @@ ${prevChart(sessions, benchmark.name)}
 <main class="wrap">
 <div class="hero">
 <h1>How fast is Kex?</h1>
-<p class="lede">Kex against Erlang, Elixir, Ruby, Python, Node and Bun on the same programs, measured every day on the same machine in the same session.</p>
+<p class="lede">Kex against Erlang, Elixir, Ruby, Python, Node and Bun on the same programs, measured every day on the same machine in the same session. C, Rust and Haskell, where a benchmark has their entry, show what native code reaches.</p>
 <div class="facts">${facts}</div>
 </div>
 <section id="regressions">

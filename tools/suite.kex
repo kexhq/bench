@@ -46,8 +46,22 @@ let control -> Benchmark = Benchmark {
   name: "control", directory: "control", stem: "control", argument: "1000000"
 }
 
-# How an implementation is built and started.
+# How an implementation is built and started. A C implementation carries the
+# compiler to build it with, as a Kex one carries its `kex`.
 type Language = KexLanguage(String) | Erlang | Elixir | Ruby | Python | Node | Bun
+              | C(String) | Rust | Haskell
+
+# The languages compiled ahead to native code, as references for what Kex
+# compiled natively must match. Only some benchmarks have an entry in them;
+# a benchmark without one is not run for that language.
+let reference?(language: Language) -> Bool do
+  match language do
+    C(_)    => true
+    Rust    => true
+    Haskell => true
+    _       => false
+  end
+end
 
 # One implementation: what the results call it, and its language. A Kex
 # implementation carries the path of the `kex` binary that builds it.
@@ -75,11 +89,17 @@ let source(benchmark: Benchmark, language: Language) -> String do
     Python         => "${base}/python/${benchmark.stem}.py"
     Node           => "${base}/node/${benchmark.stem}.mjs"
     Bun            => "${base}/bun/${benchmark.stem}.ts"
+    C(_)           => "${base}/c/${benchmark.stem}.c"
+    Rust           => "${base}/rust/${benchmark.stem}.rs"
+    Haskell        => "${base}/haskell/${benchmark.stem}.hs"
   end
 end
 
 # The file holding the output a run must print.
 let expectedOutput(benchmark: Benchmark) -> String = "${benchmark.directory}/expected.txt"
+
+# Where a native entry's build puts its executable.
+let executable(benchmark: Benchmark, directory: String) -> String = "${directory}/${benchmark.stem}"
 
 # The compile step for languages that have one, writing into `directory`.
 let buildCommand(benchmark: Benchmark, language: Language, directory: String) -> Command? do
@@ -89,6 +109,15 @@ let buildCommand(benchmark: Benchmark, language: Language, directory: String) ->
     KexLanguage(kex) => Just(Command { program: kex, args: ["-c", "-q", "-o", directory, file] })
     Erlang           => Just(Command { program: "erlc", args: ["-o", directory, file] })
     Elixir           => Just(Command { program: "elixirc", args: ["-o", directory, file] })
+    # As each language's users build for speed. `-ffp-contract=off`: the
+    # specs fix every float expression as written, which a fused
+    # multiply-add would change; Rust and GHC never fuse.
+    C(compiler)      => Just(Command { program: compiler,
+                                       args: ["-O2", "-ffp-contract=off", "-o", executable(benchmark, directory), file, "-lm"] })
+    Rust             => Just(Command { program: "rustc",
+                                       args: ["--edition", "2021", "-C", "opt-level=3", "-o", executable(benchmark, directory), file] })
+    Haskell          => Just(Command { program: "ghc",
+                                       args: ["-O2", "-outputdir", directory, "-o", executable(benchmark, directory), file] })
     _                => None
   end
 end
@@ -121,6 +150,9 @@ let runCommand(benchmark: Benchmark, language: Language, directory: String) -> C
     Python         => Command { program: "python3", args: [file, argument] }
     Node           => Command { program: "node", args: [file, argument] }
     Bun            => Command { program: "bun", args: [file, argument] }
+    C(_)           => Command { program: executable(benchmark, directory), args: [argument] }
+    Rust           => Command { program: executable(benchmark, directory), args: [argument] }
+    Haskell        => Command { program: executable(benchmark, directory), args: [argument] }
   end
 end
 
@@ -137,5 +169,8 @@ let versionCommand(language: Language) -> Command do
     Python           => Command { program: "python3", args: ["--version"] }
     Node             => Command { program: "node", args: ["--version"] }
     Bun              => Command { program: "bun", args: ["--version"] }
+    C(compiler)      => Command { program: compiler, args: ["--version"] }
+    Rust             => Command { program: "rustc", args: ["--version"] }
+    Haskell          => Command { program: "ghc", args: ["--version"] }
   end
 end
