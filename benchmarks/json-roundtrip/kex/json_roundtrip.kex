@@ -18,7 +18,7 @@ let document(count: Integer) -> [Item] do
   end
 end
 
-let weigh(row: Any) -> Integer do
+let weigh(row: JSON.Value) -> Integer do
   let fields = JSON.fields(row).or({})
   let number = { |key| fields.get(key).into { |v| v.to(Integer) }.or(0) }
   # `.to(Bool)` would read better, but answers None on a parsed boolean

@@ -84,17 +84,17 @@ let MAX_CONTROL_SPREAD = 0.03
 # A change smaller than this is noise, whatever its interval says.
 let THRESHOLD = 0.02
 
-let field(value: Any, key: String) -> Any? = JSON.fields(value).into { |fields| fields.get(key) }
+let field(value: JSON.Value, key: String) -> JSON.Value? = JSON.fields(value).into { |fields| fields.get(key) }
 
-let text(value: Any, key: String) -> String = field(value, key).into { |v| v.to(String) }.or("")
+let text(value: JSON.Value, key: String) -> String = field(value, key).into { |v| v.to(String) }.or("")
 
-let number(value: Any, key: String) -> Integer? = field(value, key).into { |v| v.to(Integer) }
+let number(value: JSON.Value, key: String) -> Integer? = field(value, key).into { |v| v.to(Integer) }
 
-let items(value: Any, key: String) -> [Any] = field(value, key).into { |v| JSON.items(v) }.or([])
+let items(value: JSON.Value, key: String) -> [JSON.Value] = field(value, key).into { |v| JSON.items(v) }.or([])
 
 let key(benchmark: String, implementation: String) -> String = "${benchmark}\t${implementation}"
 
-let decode(name: String, document: Any) -> Loaded do
+let decode(name: String, document: JSON.Value) -> Loaded do
   let session = field(document, "session").or({})
   let machine = field(document, "machine").or({})
   let versions = items(document, "implementations").reduce({}) do |all, entry|
