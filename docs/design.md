@@ -267,6 +267,17 @@ choice, to be confirmed when the suite is written:
 | Kex | Release build; programs compiled ahead to `.beam`; started with the same `erl` flags as Erlang |
 | Erlang | `erlc`-compiled modules, BeamAsm JIT (OTP default), started with `erl -noshell` |
 | Elixir | compiled ahead with `elixirc` (not `elixir script.exs`, which compiles at startup) |
+
+**Decision.** The process that runs a BEAM entry's `main` (Kex, Erlang and
+Elixir; not the control) starts with a minimum heap of 16M words
+(`MAIN_HEAP_WORDS` in `tools/suite.kex`), set by the runner, not the entry.
+Without it a kernel's time depends on how far `main` grew the heap before the
+clock started: an unrelated allocation moved pipeline's Erlang kernel from 32
+to 21 ms, and the Kex and Erlang kernels, identical in BEAM assembly, timed
+38 and 32 ms (kexhq/kex#1279). It is a setting users tune in their own systems,
+not part of a language. Only that process gets it, so a benchmark spawning many
+processes is not multiplied by it. It raises BEAM entries' peak memory to at
+least 128 MB.
 | Ruby | CRuby with YJIT enabled (`--yjit`), as Rails enables by default |
 | Python | CPython default build (its experimental JIT and free-threading off, since they are off by default) |
 | Node | default flags |
