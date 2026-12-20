@@ -45,6 +45,8 @@ record Chart do
   series    : [Series]
   logScale? : Bool = false
   reference : Float? = None
+  # What the reference line stands for, written on it ("Erlang = 1×").
+  referenceLabel : String = ""
   unit      : String = "×"
 end
 
@@ -150,8 +152,12 @@ end
 let referenceLine(chart: Chart, bounds: (Float, Float)) -> String do
   match chart.reference do
     Just(value) => do
-      let y = fixed(yPixel(value, chart, bounds), 1)
-      "<line class=\"reference\" x1=\"${LEFT}\" x2=\"${WIDTH - RIGHT}\" y1=\"${y}\" y2=\"${y}\"/>"
+      let y = yPixel(value, chart, bounds)
+      let line = "<line class=\"reference\" x1=\"${LEFT}\" x2=\"${WIDTH - RIGHT}\" y1=\"${fixed(y, 1)}\" y2=\"${fixed(y, 1)}\"/>"
+      return line if chart.referenceLabel.empty?
+      let label = "<text class=\"reference-label\" x=\"${LEFT + 6}\" y=\"${fixed(y - 5.0, 1)}\">${escape(chart.referenceLabel)}</text>"
+
+      line + label
     end
     None => ""
   end
