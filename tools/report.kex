@@ -321,11 +321,12 @@ let languageChart(sessions: [Session], benchmark: String) -> String do
   end
 
   Chart.render(Chart.Chart {
-    title: "${benchmark}: ${timeName(benchmark)} relative to Erlang, lower is faster",
+    title: "${benchmark}: ${timeName(benchmark)} as a multiple of Erlang's, the baseline (1×); lower is faster",
     labels: sessions.map { |s| s.loaded.date },
     series: series.filter { |s| !s.points.empty? },
     logScale?: true,
-    reference: Just(1.0)
+    reference: Just(1.0),
+    referenceLabel: "Erlang = 1× (baseline)"
   })
 end
 
@@ -343,7 +344,8 @@ let prevChart(sessions: [Session], benchmark: String) -> String do
     title: "${benchmark}: kex@head against the previous day's kex, above 1 is slower",
     labels: sessions.map { |s| s.loaded.date },
     series: [Chart.Series { name: "kex@head", hue: 1, points: points }],
-    reference: Just(1.0)
+    reference: Just(1.0),
+    referenceLabel: "previous day's kex = 1×"
   })
 end
 
@@ -383,7 +385,8 @@ let prevChart(sessions: [Session], pick: (Session) -> Stats.Estimate?, title: St
     title: title,
     labels: sessions.map { |s| s.loaded.date },
     series: [Chart.Series { name: "kex@head", hue: 1, points: points }],
-    reference: Just(1.0)
+    reference: Just(1.0),
+    referenceLabel: "previous day's kex = 1×"
   })
 end
 
