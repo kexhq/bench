@@ -129,9 +129,11 @@ end
 # the kernel and copies its input again. An unrelated allocation in `main`
 # moved pipeline's Erlang kernel from 32 to 21 ms (kexhq/kex#1279). Users set
 # this as they tune their own systems; only this process gets it, so a
-# benchmark spawning many processes is not multiplied by it. 16M words (128
-# MB on 64-bit) holds the largest input, pipeline's 5M-element list.
-let MAIN_HEAP_WORDS = 16000000
+# benchmark spawning many processes is not multiplied by it. 1M words (8 MB
+# on 64-bit): 16M, which held pipeline's whole 5M-element list, made every
+# collection of a kernel that allocates as it computes slower on the runners
+# (nbody 2.3x, pidigits 1.6x for the same Kex build), for no gain overall.
+let MAIN_HEAP_WORDS = 1000000
 
 # What sets that heap first, in Erlang, then in Elixir.
 let erlMainHeap(benchmark: Benchmark) -> String do

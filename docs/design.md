@@ -269,7 +269,7 @@ choice, to be confirmed when the suite is written:
 | Elixir | compiled ahead with `elixirc` (not `elixir script.exs`, which compiles at startup) |
 
 **Decision.** The process that runs a BEAM entry's `main` (Kex, Erlang and
-Elixir; not the control) starts with a minimum heap of 16M words
+Elixir; not the control) starts with a minimum heap of 1M words
 (`MAIN_HEAP_WORDS` in `tools/suite.kex`), set by the runner, not the entry.
 Without it a kernel's time depends on how far `main` grew the heap before the
 clock started: an unrelated allocation moved pipeline's Erlang kernel from 32
@@ -277,7 +277,15 @@ to 21 ms, and the Kex and Erlang kernels, identical in BEAM assembly, timed
 38 and 32 ms (kexhq/kex#1279). It is a setting users tune in their own systems,
 not part of a language. Only that process gets it, so a benchmark spawning many
 processes is not multiplied by it. It raises BEAM entries' peak memory to at
-least 128 MB.
+least 8 MB.
+
+From 2026-12-20 to the change to 1M it was 16M words, enough to hold
+pipeline's 5M-element list. On the runners that made kernels which allocate as
+they compute much slower: the same Kex build took 2.3x as long on nbody and
+1.6x on pidigits, Erlang 1.7x on nbody and binary-trees, while json-roundtrip,
+string-build and pipeline gained 25 to 57%; over every benchmark, Kex's time
+did not change (geometric mean 1.015). In a Linux container 1M was fastest in
+the most benchmarks for both Kex and Erlang.
 | Ruby | CRuby with YJIT enabled (`--yjit`), as Rails enables by default |
 | Python | CPython default build (its experimental JIT and free-threading off, since they are off by default) |
 | Node | default flags |
