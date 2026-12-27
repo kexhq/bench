@@ -23,7 +23,7 @@ let sequence(count: Integer) -> String do
   letters.reverse.join("")
 end
 
-let occurrences(text: String, source: String) -> Integer do
+let matchCount(text: String, source: String) -> Integer do
   match Regex.regex(source) do
     Ok(pattern) => text.scan(pattern).count
     Error(_)    => -1
@@ -31,7 +31,7 @@ let occurrences(text: String, source: String) -> Integer do
 end
 
 let kernel(text: String) -> [String] do
-  let counts = VARIANTS.map { |source| "${source} ${occurrences(text, source)}" }
+  let counts = VARIANTS.map { |source| "${source} ${matchCount(text, source)}" }
   let replaced = match Regex.regex("a[cg]t|t[cg]a") do
     Ok(pattern) => text.replace(pattern, "<>").count
     Error(_)    => -1
