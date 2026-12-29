@@ -1,0 +1,63 @@
+record Packet do
+  kind    : Integer
+  id      : Integer
+  payload : Binary
+end
+
+let adler32(data: Binary) -> Integer do
+  let (a, b) = data.bytes.reduce((1, 0)) do |(a, b), byte|
+    let low = (a + byte) % 65521
+    (low, (b + low) % 65521)
+  end
+  b * 65536 + a
+end
+
+# `width` bytes at `start` as one big-endian integer.
+let unsigned(data: Binary, start: Integer, width: Integer) -> Integer do
+  data.slice(start, width).bytes.reduce(0) { |n, byte| n * 256 + byte }
+end
+
+# The integer's lowest `width` bytes, most significant first.
+let bigEndian(n: Integer, width: Integer) -> [Integer] do
+  (1..width).map { |i| Bits.and(Bits.shiftRight(n, (width - i) * 8), 255) }
+end
+
+let packet(i: Integer) -> Binary do
+  let length = (i * 7) % 64
+  let payload = binary((0..63).take(length).map { |j| (i + 31 * j) % 256 })
+  binary([i % 3, ...bigEndian(i * 7919, 4), ...bigEndian(length, 2)]) + payload + binary(bigEndian(adler32(payload), 4))
+end
+
+let binary(bytes: [Integer]) -> Binary = Binary.fromBytes(bytes.filterMap { |n| n.to(Byte) })
+
+let message(count: Integer) -> Binary do
+  Binary.fromBytes((0..count - 1).map { |i| packet(i).bytes }.flatten)
+end
+
+let parse(data: Binary, start: Integer, found: [Packet]) -> [Packet] do
+  return found if start >= data.length
+
+  let length = unsigned(data, start + 5, 2)
+  let payload = data.slice(start + 7, length)
+  let following = start + 7 + length + 4
+  return parse(data, following, found) if adler32(payload) != unsigned(data, start + 7 + length, 4)
+
+  let packet = Packet { kind: unsigned(data, start, 1), id: unsigned(data, start + 1, 4), payload: payload }
+  parse(data, following, [packet | found])
+end
+
+let kernel(data: Binary) -> [Integer] do
+  let packets = parse(data, 0, [])
+  [packets.count, packets.map(&.id).sum, packets.map { |p| p.kind * p.payload.length }.sum]
+end
+
+main(args) do
+  let count = args.first.into { |a| a.to(Integer) }.or(100000)
+  let data = message(count)
+  kernel(data)
+  let started = Time.monotonicNanos()
+  let results = kernel(data)
+  let elapsed = Time.monotonicNanos() - started
+  results.each { |n| IO.printLine(n) }
+  IO.printLine("bench kernel_ns=${elapsed}")
+end

@@ -1,0 +1,79 @@
+type Expression = Number(Integer)
+                | Variable(String)
+                | Add(Expression, Expression)
+                | Subtract(Expression, Expression)
+                | Remainder(Expression, Expression)
+                | Less(Expression, Expression)
+                | If(Expression, Expression, Expression)
+                | Call(String, [Expression])
+
+record Definition do
+  parameters : [String]
+  body       : Expression
+end
+
+type Program = Map<String, Definition>
+type Environment = Map<String, Integer>
+
+let evaluate(expression: Expression, environment: Environment, program: Program) -> Integer do
+  match expression do
+    Number(value)               => value
+    Variable(name)              => environment.get(name, 0)
+    Add(a, b)                   => evaluate(a, environment, program) + evaluate(b, environment, program)
+    Subtract(a, b)              => evaluate(a, environment, program) - evaluate(b, environment, program)
+    Remainder(a, b)             => evaluate(a, environment, program) % evaluate(b, environment, program)
+    Less(a, b)                  => evaluate(a, environment, program) < evaluate(b, environment, program) then 1 else 0
+    If(condition, yes, no)      => do
+      let chosen = evaluate(condition, environment, program) != 0 then yes else no
+      evaluate(chosen, environment, program)
+    end
+    Call(name, arguments)       => do
+      let values = arguments.map { |argument| evaluate(argument, environment, program) }
+      match program.get(name) do
+        Just(definition) => evaluate(definition.body, Map.from(definition.parameters.zip(values)), program)
+        None             => 0
+      end
+    end
+  end
+end
+
+let program -> Program = {
+  "fib": Definition {
+    parameters: ["n"],
+    body: If(
+      Less(Variable("n"), Number(2)),
+      Variable("n"),
+      Add(
+        Call("fib", [Subtract(Variable("n"), Number(1))]),
+        Call("fib", [Subtract(Variable("n"), Number(2))])
+      )
+    )
+  },
+  "gcd": Definition {
+    parameters: ["a", "b"],
+    body: If(
+      Variable("b"),
+      Call("gcd", [Variable("b"), Remainder(Variable("a"), Variable("b"))]),
+      Variable("a")
+    )
+  }
+}
+
+let kernel(program: Program, n: Integer) -> [Integer] do
+  let fib = evaluate(Call("fib", [Number(n)]), {}, program)
+  let divisors = (1..1000 * n).reduce(0) do |sum, i|
+    sum + evaluate(Call("gcd", [Number(i), Number(360360)]), {}, program)
+  end
+  [fib, divisors]
+end
+
+main(args) do
+  let n = args.first.into { |a| a.to(Integer) }.or(26)
+  let functions = program
+  kernel(functions, n)
+  let started = Time.monotonicNanos()
+  let results = kernel(functions, n)
+  let elapsed = Time.monotonicNanos() - started
+  results.each { |n| IO.printLine(n) }
+  IO.printLine("bench kernel_ns=${elapsed}")
+end

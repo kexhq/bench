@@ -37,6 +37,10 @@ let benchmarks -> [Benchmark] = [
   benchmark("regex-redux", "regex_redux", "500000", "RegexRedux"),
   benchmark("fannkuch-redux", "fannkuch_redux", "10", "FannkuchRedux"),
   benchmark("spectral-norm", "spectral_norm", "1000", "SpectralNorm"),
+  benchmark("server-calls", "server_calls", "4000", "ServerCalls"),
+  benchmark("parallel-map", "parallel_map", "2000000", "ParallelMap"),
+  benchmark("interpreter", "interpreter", "26", "Interpreter"),
+  benchmark("binary-parse", "binary_parse", "100000", "BinaryParse"),
   Benchmark { ...benchmark("startup", "startup", "world", "Startup"), timing: ProcessTime }
 ]
 

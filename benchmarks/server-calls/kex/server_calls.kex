@@ -1,0 +1,42 @@
+let CLIENTS = 50
+
+record Tally do
+  count : Integer = 0
+  total : Integer = 0
+end
+
+serving Tally do
+  slot add(amount: Integer) -> Integer do
+    new.count = @count + 1
+    new.total = @total + amount
+    new.count
+  end
+
+  slot total -> Integer = @total
+
+  slot finish -> Reply<Void> = Conclude(Void)
+end
+
+# One client: every call waits for its answer before the next is made.
+foul client(tally: Server<Tally>, amount: Integer, calls: Integer) -> Integer do
+  (1..calls).reduce(0) { |sum, _| sum + tally.add(amount).or(0) }
+end
+
+foul kernel(calls: Integer) -> [Integer] do
+  let tally = Process.spawn(Tally {})
+  let clients = (1..CLIENTS).map { |id| Task.start { client(tally, id, calls) } }
+  let answered = Task.awaitAll(clients).map { |sum| sum.or(0) }.sum
+  let total = tally.total.or(0)
+  tally.finish
+  [answered, total]
+end
+
+main(args) do
+  let calls = args.first.into { |a| a.to(Integer) }.or(4000)
+  kernel(calls)
+  let started = Time.monotonicNanos()
+  let results = kernel(calls)
+  let elapsed = Time.monotonicNanos() - started
+  results.each { |n| IO.printLine(n) }
+  IO.printLine("bench kernel_ns=${elapsed}")
+end
