@@ -15,7 +15,7 @@ differ, the code is the current state and this document the plan.
 bench.kex.run is a static site, rebuilt daily, that shows:
 
 1. whether Kex got slower or faster, and which commit did it;
-2. where Kex stands against Erlang, Elixir, Ruby, Python, Node and Bun on
+2. where Kex stands against Erlang, Elixir, Gleam, Ruby, Python, Node and Bun on
    the same programs, and how that is trending;
 3. how far it is from code compiled ahead to native code: C, Rust and
    Haskell, the reference a native Kex backend has to match.
@@ -73,7 +73,7 @@ A session is one daily run on one machine. It measures several
 | `kex@head` | main's HEAD | everything |
 | `kex@prev` | the SHA of the previous session's `kex@head` | the daily regression check |
 | `kex@anchor` | a fixed old release (e.g. v0.5.0) | the long-term trend |
-| `erlang`, `elixir`, `ruby`, `python`, `node`, `bun` | the other languages | cross-language ratios |
+| `erlang`, `elixir`, `gleam`, `ruby`, `python`, `node`, `bun` | the other languages | cross-language ratios |
 | `c`, `rust`, `haskell` | native-code references, where a benchmark has their entry | the target for native Kex |
 | `control` | a frozen Erlang program, never edited | machine health |
 
@@ -175,7 +175,7 @@ what changed, and charted on each benchmark's page.
 BEAM's counters are read by the benchmark program itself, around the timed
 region, in the process that does the work:
 `process_info(self(), reductions)` and `erlang:statistics(garbage_collection)`.
-They exist only for BEAM implementations (Kex, Erlang, Elixir), so they never
+They exist only for BEAM implementations (Kex, Erlang, Elixir, Gleam), so they never
 appear on the cross-language page, where they could not be compared anyway.
 
 ### Findings: counters
@@ -248,7 +248,11 @@ fixes:
    unsafe or FFI escape hatches, no hand-written assembly-in-disguise.
 3. **Standard library only.** No third-party packages, unless the
    specification names one for every language (for example, none of them
-   get a JSON library beyond what ships with the runtime).
+   get a JSON library beyond what ships with the runtime). Gleam ships only
+   a compiler, and even its `gleam_stdlib` is a package, so its entries may
+   use the Gleam team's own `gleam_stdlib`, `gleam_erlang`, `gleam_json` and
+   `gleam_regexp`, which wrap what OTP ships. None of them has a monotonic
+   clock, so each entry declares Erlang's as an external function.
 4. **Reviewed.** Each entry should be reviewed by someone who uses that
    language. The site links every entry's source and invites pull requests.
 5. **Same algorithm.** Enforced by the specification and by review.
@@ -267,9 +271,10 @@ choice, to be confirmed when the suite is written:
 | Kex | Release build; programs compiled ahead to `.beam`; started with the same `erl` flags as Erlang |
 | Erlang | `erlc`-compiled modules, BeamAsm JIT (OTP default), started with `erl -noshell` |
 | Elixir | compiled ahead with `elixirc` (not `elixir script.exs`, which compiles at startup) |
+| Gleam | compiled ahead with `gleam export erlang-shipment`, its production build; started with the same `erl` flags as Erlang |
 
-**Decision.** The process that runs a BEAM entry's `main` (Kex, Erlang and
-Elixir; not the control) starts with a minimum heap of 1M words
+**Decision.** The process that runs a BEAM entry's `main` (Kex, Erlang,
+Elixir and Gleam; not the control) starts with a minimum heap of 1M words
 (`MAIN_HEAP_WORDS` in `tools/suite.kex`), set by the runner, not the entry.
 Without it a kernel's time depends on how far `main` grew the heap before the
 clock started: an unrelated allocation moved pipeline's Erlang kernel from 32
@@ -297,7 +302,7 @@ the most benchmarks for both Kex and Erlang.
 **Native references.** C, Rust and Haskell have entries only for the
 benchmarks written in them so far (nbody and spectral-norm); a benchmark
 without one is not run for that language, and is not a failure. They appear
-in each benchmark's table but not on the charts: nine series is more than one
+in each benchmark's table but not on the charts: ten series is more than one
 chart can tell apart. Haskell is the closest of the three to Kex, being
 functional and immutable, and its entries are written that way, with
 records and lists.
@@ -361,7 +366,7 @@ hides. Each round's line is new, so no cache answers it, and a wrong answer
 is a failure. Each runtime uses its run configuration (YJIT for Ruby), but
 the BEAM gets no main-process heap, as the line allocates nothing. kex@head
 is paired with kex@prev round by round, and a slowdown beyond the threshold
-appears in the regression list. C and Rust have no such mode.
+appears in the regression list. Gleam, C and Rust have no such mode.
 
 ## Hardware
 
@@ -399,6 +404,7 @@ benchmarks/
     kex/nbody.kex
     erlang/nbody.erl
     elixir/nbody.ex
+    gleam/nbody.gleam
     ruby/nbody.rb
     python/nbody.py
     node/nbody.mjs
@@ -413,6 +419,8 @@ tools/
   report.kex            # reads results/, writes the site
   chart.kex             # SVG line charts
   build-kex.sh          # builds one kex commit for the workflow's cache
+  build-gleam.sh        # builds one Gleam entry, inside a project made for it
+  gleam/                # the packages the Gleam entries use, pinned
 results/
   2026-12-12-<machine>.json
 site/                   # the stylesheet and icon the generator copies
@@ -581,9 +589,9 @@ language from the start, and let its data settle what is still open
 2. **First version of `kexhq/bench`**:
    - three benchmarks: `binary-trees`, `nbody`, `json-roundtrip`;
    - every implementation: `kex@head`, `kex@prev`, `kex@anchor`, `erlang`,
-     `elixir`, `ruby`, `python`, `node`, `bun`, and `control`;
+     `elixir`, `gleam`, `ruby`, `python`, `node`, `bun`, and `control`;
    - runtimes installed by their official setup actions
-     (`erlef/setup-beam` for Erlang and Elixir, `ruby/setup-ruby`,
+     (`erlef/setup-beam` for Erlang, Elixir and Gleam, `ruby/setup-ruby`,
      `actions/setup-python`, `actions/setup-node`, `oven-sh/setup-bun`),
      pinned in the workflow;
    - the daily workflow on GitHub-hosted runners, one result file per day;

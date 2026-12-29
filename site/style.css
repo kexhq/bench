@@ -4,8 +4,8 @@
    JetBrains Mono). Light only, like both of them.
 
    Series colors follow the entity on every chart: --series-1 is kex@head
-   in the brand amber, then Elixir, Ruby, Python, Node and Bun. The order
-   was checked for colour-blind separation against the paper colour. */
+   in the brand amber, then Elixir, Ruby, Python, Node, Bun and Gleam. The
+   order was checked for colour-blind separation against the paper colour. */
 
 :root {
   --bg: #fcf5e2;
@@ -31,6 +31,7 @@
   --series-4: #6a4ce2;
   --series-5: #008a17;
   --series-6: #ee7fac;
+  --series-7: #9c1f6e;
 
   --better: #1f7a3a;
   --worse: #b42318;
@@ -150,6 +151,7 @@ tbody tr:nth-child(even) > :is(td, th) { background: color-mix(in srgb, var(--bg
 .series-4 { stroke: var(--series-4); } .mark.series-4, .band.series-4, .key.series-4 { fill: var(--series-4); background: var(--series-4); }
 .series-5 { stroke: var(--series-5); } .mark.series-5, .band.series-5, .key.series-5 { fill: var(--series-5); background: var(--series-5); }
 .series-6 { stroke: var(--series-6); } .mark.series-6, .band.series-6, .key.series-6 { fill: var(--series-6); background: var(--series-6); }
+.series-7 { stroke: var(--series-7); } .mark.series-7, .band.series-7, .key.series-7 { fill: var(--series-7); background: var(--series-7); }
 .chart .mark { stroke: var(--bg); stroke-width: 2; }
 
 /* Hover: each session is a column; hovering or focusing it draws the
@@ -162,6 +164,7 @@ tbody tr:nth-child(even) > :is(td, th) { background: color-mix(in srgb, var(--bg
 .chart .focus { stroke: var(--bg); stroke-width: 2; }
 .focus.series-1 { fill: var(--series-1); } .focus.series-2 { fill: var(--series-2); } .focus.series-3 { fill: var(--series-3); }
 .focus.series-4 { fill: var(--series-4); } .focus.series-5 { fill: var(--series-5); } .focus.series-6 { fill: var(--series-6); }
+.focus.series-7 { fill: var(--series-7); }
 .chart svg:has(.column:is(:hover, :focus-visible)) :is(.line, .band, .whisker, .mark) { opacity: 0.35; }
 .tip { pointer-events: none; }
 .tip-box { fill: #fffaf0; stroke: var(--line-strong); stroke-width: 1; filter: drop-shadow(0 4px 10px rgba(42, 28, 10, 0.12)); }

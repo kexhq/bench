@@ -8,6 +8,7 @@ collection code has. Each language writes it the way its own guides teach:
 | Kex | `filter`, `map`, `filter`, `map`, `sum` on the list |
 | Erlang | one list comprehension with its filters |
 | Elixir | a pipeline of `Enum` calls |
+| Gleam | a pipeline of `list` calls, then `int.sum` |
 | Ruby | a chain of `select`, `map` and `sum` |
 | Python | generator expressions into `sum` |
 | Node, Bun | a chain of array methods |

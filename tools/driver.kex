@@ -101,6 +101,7 @@ let languageName(language: Language) -> String do
     KexLanguage(_) => "kex"
     Erlang         => "erlang"
     Elixir         => "elixir"
+    Gleam          => "gleam"
     Ruby           => "ruby"
     Python         => "python"
     Node           => "node"
@@ -175,7 +176,7 @@ foul providedImplementations -> [Implementation] do
         None       => found
       end
     end
-  let others = [Erlang, Elixir, Ruby, Python, Node, Bun, C(env("CC", "cc")), Rust, Haskell].map do |language|
+  let others = [Erlang, Elixir, Gleam, Ruby, Python, Node, Bun, C(env("CC", "cc")), Rust, Haskell].map do |language|
     Implementation { name: languageName(language), language: language }
   end
 

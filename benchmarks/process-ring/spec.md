@@ -9,7 +9,7 @@ language uses the lightweight concurrency it ships with:
 
 | Language | Worker | Inbox |
 |---|---|---|
-| Kex, Erlang, Elixir | a BEAM process | its mailbox |
+| Kex, Erlang, Elixir, Gleam | a BEAM process | its mailbox (in Gleam, through a typed `Subject`) |
 | Ruby | a `Thread` | a `Thread::Queue` |
 | Python | an `asyncio` task | an `asyncio.Queue` |
 | Node, Bun | an `async` function | a promise-based inbox written in the entry (the language has none) |
