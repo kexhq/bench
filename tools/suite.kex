@@ -48,7 +48,7 @@ let control -> Benchmark = Benchmark {
 
 # How an implementation is built and started. A C implementation carries the
 # compiler to build it with, as a Kex one carries its `kex`.
-type Language = KexLanguage(String) | Erlang | Elixir | Ruby | Python | Node | Bun
+type Language = KexLanguage(String) | Erlang | Elixir | Gleam | Ruby | Python | Node | Bun
               | C(String) | Rust | Haskell
 
 # The languages compiled ahead to native code, as references for what Kex
@@ -85,6 +85,7 @@ let source(benchmark: Benchmark, language: Language) -> String do
     KexLanguage(_) => "${base}/kex/${benchmark.stem}.kex"
     Erlang         => "${base}/erlang/${benchmark.stem}.erl"
     Elixir         => "${base}/elixir/${benchmark.stem}.ex"
+    Gleam          => "${base}/gleam/${benchmark.stem}.gleam"
     Ruby           => "${base}/ruby/${benchmark.stem}.rb"
     Python         => "${base}/python/${benchmark.stem}.py"
     Node           => "${base}/node/${benchmark.stem}.mjs"
@@ -109,6 +110,7 @@ let buildCommand(benchmark: Benchmark, language: Language, directory: String) ->
     KexLanguage(kex) => Just(Command { program: kex, args: ["-c", "-q", "-o", directory, file] })
     Erlang           => Just(Command { program: "erlc", args: ["-o", directory, file] })
     Elixir           => Just(Command { program: "elixirc", args: ["-o", directory, file] })
+    Gleam            => Just(Command { program: "bash", args: ["tools/build-gleam.sh", file, directory] })
     # As each language's users build for speed. `-ffp-contract=off`: the
     # specs fix every float expression as written, which a fused
     # multiply-add would change; Rust and GHC never fuse.
@@ -123,7 +125,7 @@ let buildCommand(benchmark: Benchmark, language: Language, directory: String) ->
 end
 
 # The minimum heap, in words, of the process that runs a BEAM entry's
-# `main` (Kex, Erlang and Elixir alike; the control keeps the default). A
+# `main` (Kex, Erlang, Elixir and Gleam alike; the control keeps the default). A
 # kernel's time otherwise depends on how far `main` happened to grow the heap
 # before the clock started: that decides how often the collector runs during
 # the kernel and copies its input again. An unrelated allocation in `main`
@@ -143,8 +145,9 @@ let elixirMainHeap(benchmark: Benchmark) -> String do
   benchmark.name == control.name then "" else "Process.flag(:min_heap_size, ${MAIN_HEAP_WORDS}); "
 end
 
-# How every BEAM entry is started: the same `erl` flags for Kex and Erlang,
-# as `kex` itself starts a compiled program, with the arguments as binaries.
+# How a BEAM entry other than Elixir's is started: the same `erl` flags for
+# Kex, Erlang and Gleam, as `kex` itself starts a compiled program, with the
+# arguments as binaries.
 let erlMain(benchmark: Benchmark, entry: String, directory: String, argument: String) -> Command do
   let call = "${erlMainHeap(benchmark)}${entry}:main([list_to_binary(A) || A <- init:get_plain_arguments()]), halt()."
   let flags = ["+Bi", "-noshell", "-pa", directory, "-eval", call, "-extra", argument]
@@ -167,6 +170,7 @@ let runCommand(benchmark: Benchmark, language: Language, directory: String) -> C
     KexLanguage(_) => erlMain(benchmark, "kex_${benchmark.stem}", directory, argument)
     Erlang         => erlMain(benchmark, benchmark.stem, directory, argument)
     Elixir         => elixirMain(benchmark, benchmark.elixirModule, directory, argument)
+    Gleam          => erlMain(benchmark, benchmark.stem, directory, argument)
     Ruby           => Command { program: "ruby", args: ["--yjit", file, argument] }
     Python         => Command { program: "python3", args: [file, argument] }
     Node           => Command { program: "node", args: [file, argument] }
@@ -179,7 +183,7 @@ end
 
 # The command that runs one line printing `round + 2`, as each language's
 # users run a quick check from the shell, in the configuration its runs use;
-# None for a language without one (C, Rust). A different line each round, so
+# None for a language without one (Gleam, C, Rust). A different line each round, so
 # no cache answers it.
 let evalCommand(language: Language, round: Integer) -> Command? do
   let sum = "${round} + 2"
@@ -208,6 +212,7 @@ let versionCommand(language: Language) -> Command do
     KexLanguage(kex) => Command { program: kex, args: ["--version"] }
     Erlang           => Command { program: "erl", args: ["-noshell", "-eval", otpRelease] }
     Elixir           => Command { program: "elixir", args: ["-e", "IO.puts(\"Elixir #{System.version()}, main heap ${MAIN_HEAP_WORDS} words\")"] }
+    Gleam            => Command { program: "gleam", args: ["--version"] }
     Ruby             => Command { program: "ruby", args: ["--yjit", "--version"] }
     Python           => Command { program: "python3", args: ["--version"] }
     Node             => Command { program: "node", args: ["--version"] }

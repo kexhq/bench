@@ -39,6 +39,7 @@ concurrency:
 env:
   OTP_VERSION: "29"
   ELIXIR_VERSION: "1.19.5"
+  GLEAM_VERSION: "1.19.2"
   RUBY_VERSION: "4.0.9"
   PYTHON_VERSION: "3.15.2"
   NODE_VERSION: "26.4.0"
@@ -80,6 +81,7 @@ jobs:
         with:
           otp-version: ${{ env.OTP_VERSION }}
           elixir-version: ${{ env.ELIXIR_VERSION }}
+          gleam-version: ${{ env.GLEAM_VERSION }}
 
       # `time` is GNU time, which reports each run's peak memory.
       - name: Install build dependencies

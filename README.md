@@ -1,8 +1,8 @@
 # kexhq/bench
 
 The source of <https://bench.kex.run>: how fast Kex is, against Erlang,
-Elixir, Ruby, Python, Node and Bun on the same programs, measured every day,
-with C, Rust and Haskell as the native-code reference where they have an
+Elixir, Gleam, Ruby, Python, Node and Bun on the same programs, measured
+every day, with C, Rust and Haskell as the native-code reference where they have an
 entry.
 
 Every number on the site compares runs made in the same session on the same
@@ -22,7 +22,7 @@ machine moves every implementation alike and cancels out of the ratios.
 ## Running a session locally
 
 You need a `kex` built from source (it reads its `src/stdlib` at run time),
-plus `erl`, `elixir`, `ruby`, `python3`, `node` and `bun` on the path.
+plus `erl`, `elixir`, `gleam`, `ruby`, `python3`, `node` and `bun` on the path.
 
 ```sh
 KEX_HEAD=~/kex/cmake-build-release/kex BENCH_ROUNDS=3 kex tools/driver.kex
@@ -38,7 +38,8 @@ setting.
 
 1. `benchmarks/<name>/spec.md`: what the program computes, precisely enough
    that every entry does the same work, and what it prints.
-2. One entry per language, each idiomatic and standard-library only. Each
+2. One entry per language, each idiomatic and standard-library only (for
+   Gleam, the packages in `tools/gleam/gleam.toml`). Each
    measures its own kernel after one untimed warmup run and prints
    `bench kernel_ns=<n>` as its last line.
 3. `expected.txt`: the output every entry must print, from a real run.
