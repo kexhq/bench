@@ -250,8 +250,9 @@ fixes:
    specification names one for every language (for example, none of them
    get a JSON library beyond what ships with the runtime). Gleam ships only
    a compiler, and even its `gleam_stdlib` is a package, so its entries may
-   use the Gleam team's own `gleam_stdlib`, `gleam_erlang`, `gleam_json` and
-   `gleam_regexp`, which wrap what OTP ships. None of them has a monotonic
+   use the Gleam team's own `gleam_stdlib`, `gleam_erlang`, `gleam_otp`,
+   `gleam_json` and `gleam_regexp`, which wrap or stand in for what OTP
+   ships. None of them has a monotonic
    clock, so each entry declares Erlang's as an external function.
 4. **Reviewed.** Each entry should be reviewed by someone who uses that
    language. The site links every entry's source and invites pull requests.
@@ -336,6 +337,10 @@ Chosen to cover different kinds of work, not to flatter Kex:
 | `regex-redux` | regular expressions | each runtime's built-in engine |
 | `process-ring` | message passing between many lightweight workers | Node/Bun/Python/Ruby use their idiomatic concurrency (workers, threads, fibers); labelled clearly, since BEAM is built for this |
 | `startup` | `hello world`, process time only | VM startup, reported on its own |
+| `server-calls` | requests and replies between many clients and one stateful server | added later: each language's usual server; labelled clearly, as `process-ring` is |
+| `parallel-map` | CPU-bound work split over the cores | added later: the ratios depend on the machine's core count |
+| `interpreter` | variants, pattern matching, small maps | added later: a tree-walking interpreter |
+| `binary-parse` | reading packed binary data byte by byte | added later: bit patterns, where a language has them |
 | `pipeline` | filter → map → filter → map → sum over a list | added later: the shape most collection code has; each language writes the chain as its guides teach |
 
 Kex-only tier (regression tracking, no cross-language chart):
