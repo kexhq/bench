@@ -5,7 +5,8 @@ only the next: the cost of handing a message from one lightweight worker to
 another. The Benchmarks Game's former thread-ring.
 
 The BEAM is built for this, so the comparison is labelled, not hidden. Every
-language uses the lightweight concurrency it ships with:
+language uses the lightweight concurrency it ships with, except Rust, which
+ships none and uses Tokio:
 
 | Language | Worker | Inbox |
 |---|---|---|
@@ -13,7 +14,7 @@ language uses the lightweight concurrency it ships with:
 | Ruby | a `Thread` | a `Thread::Queue` |
 | Python | an `asyncio` task | an `asyncio.Queue` |
 | Node, Bun | an `async` function | a promise-based inbox written in the entry (the language has none) |
-| Rust | a `thread` of the operating system (the language has nothing lighter) | an `mpsc` channel |
+| Rust | a Tokio task, on its multi-threaded runtime | a Tokio `mpsc` channel |
 
 BEAM processes are preemptively scheduled across cores and copy each
 message; JavaScript's async functions all run on one thread and hand over

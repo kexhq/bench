@@ -256,10 +256,10 @@ fixes:
    `gleam_json` and `gleam_regexp`, which wrap or stand in for what OTP
    ships. None of them has a monotonic
    clock, so each entry declares Erlang's as an external function.
-   Rust ships no JSON, large integers or regular expressions, and C no fast
-   regular expressions, so those entries use what their users do: the crates
-   `serde_json`, `num-bigint` and `regex`, pinned in `tools/rust`, and PCRE2
-   with its JIT (POSIX's `regex.h` took five times as long).
+   Rust ships no JSON, large integers, regular expressions or lightweight
+   tasks, and C no fast regular expressions, so those entries use what their
+   users do: the crates `serde_json`, `num-bigint`, `regex` and `tokio`, pinned
+   in `tools/rust`, and PCRE2 with its JIT (POSIX's `regex.h` took five times as long).
 4. **Reviewed.** Each entry should be reviewed by someone who uses that
    language. The site links every entry's source and invites pull requests.
 5. **Same algorithm.** Enforced by the specification and by review.
