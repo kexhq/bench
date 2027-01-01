@@ -54,7 +54,7 @@ env:
 jobs:
   session:
     runs-on: ubuntu-24.04
-    timeout-minutes: 180
+    timeout-minutes: 240
     steps:
       # The newest main, not the commit that triggered the run: a run queued
       # behind a session would otherwise build the site from before that
