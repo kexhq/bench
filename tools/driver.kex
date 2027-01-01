@@ -46,6 +46,14 @@ record Failure do
   reason         : String
 end
 
+# An entry an experimental backend refused to compile, as it lacks something
+# the entry uses. Not a failure: the page says why the backend is missing.
+record Refusal do
+  benchmark      : String
+  implementation : String
+  reason         : String
+end
+
 # One compile of a Kex entry. Round 0 is the build the runs use; the rounds
 # after it compile again with the cache off, to time the compiler.
 record Compile do
@@ -86,6 +94,7 @@ record SessionFile do
   compiles        : [Compile]
   evals           : [Compile]   # one line run with `-e` (Suite.evalCommand), per round; benchmark "eval"
   failures        : [Failure]
+  unsupported     : [Refusal]
 end
 
 
@@ -254,6 +263,7 @@ main do
   let started = DateTime.utcNow().iso
 
   var failures : [Failure] = []
+  var refusals : [Refusal] = []
   var compiles : [Compile] = []
   var evals : [Compile] = []
   var versions : [Version] = []
@@ -304,6 +314,7 @@ main do
           end
           Broken(why) when unsupported?(implementation.language, why) => do
             IO.printLine("${implementation.name} cannot run ${benchmark.name} yet: ${why}")
+            refusals.push!(Refusal { benchmark: benchmark.name, implementation: implementation.name, reason: why })
           end
           Broken(why) => do
             failures.push!(Failure { benchmark: benchmark.name, implementation: implementation.name,
@@ -436,7 +447,8 @@ main do
     results: results.sortBy { |r| "${r.benchmark}\t${r.implementation}" },
     compiles: compiles,
     evals: evals,
-    failures: failures
+    failures: failures,
+    unsupported: refusals
   }
   FS.Directory.create(resultsDirectory)
   let path = "${resultsDirectory}/${session.date}-${file.machine.id}.json"
