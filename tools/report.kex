@@ -30,6 +30,7 @@ record Loaded do
   compiles : [CompileRun]
   evals    : [CompileRun]   # `kex -e`
   failures : Integer
+  missing  : Map<String, String>   # why an entry has no runs, by `key`
 end
 
 # One compile of a Kex entry. Round 0 is the session's build; the timed
@@ -138,6 +139,36 @@ let timedRuns(document: JSON.Value, key: String) -> [CompileRun] do
   end
 end
 
+# Why an entry failed, in a few words for the page; the result file has the
+# whole message.
+let failureNote(reason: String) -> String do
+  if reason.contains?("stack overflow")
+    "stack overflow"
+  elif reason.startsWith?("build failed")
+    "did not compile"
+  elif reason.startsWith?("wrong output")
+    "wrong output"
+  else
+    "failed when run"
+  end
+end
+
+# What a backend that refused an entry lacks: the compiler's message names
+# each function between backticks, once for every use.
+let refusalNote(reason: String) -> String do
+  let names = reason.split("`").mapIndexed { |part, index| (part, index) }
+    .filter { |(_, index)| index % 2 == 1 }
+    .map { |(part, _)| part }
+    .uniq
+  let more = names.count > 3 then " and ${names.count - 3} more" else ""
+  names.empty? then "not supported yet" else "not supported yet, needs ${names.take(3).join(", ")}${more}"
+end
+
+# The notes on the entries a session file lists under `listed`.
+let notesOf(document: JSON.Value, listed: String, note: String -> String) -> [(String, String)] do
+  items(document, listed).map { |e| (key(text(e, "benchmark"), text(e, "implementation")), note(text(e, "reason"))) }
+end
+
 let decode(name: String, document: JSON.Value) -> Loaded do
   let session = field(document, "session").or({})
   let machine = field(document, "machine").or({})
@@ -165,7 +196,8 @@ let decode(name: String, document: JSON.Value) -> Loaded do
     runs: runs,
     compiles: timedRuns(document, "compiles"),
     evals: timedRuns(document, "evals"),
-    failures: items(document, "failures").count
+    failures: items(document, "failures").count,
+    missing: Map.from([...notesOf(document, "failures", ~failureNote), ...notesOf(document, "unsupported", ~refusalNote)])
   }
 end
 
@@ -508,6 +540,20 @@ let table(session: Session, benchmark: String) -> String do
   "<div class=\"table-scroll\"><table><thead><tr><th scope=\"col\">Implementation</th><th scope=\"col\">${measured} (95% interval)</th><th scope=\"col\">× Erlang</th><th scope=\"col\">kex-beam against it</th>${fasterHeading}<th scope=\"col\">Process time</th><th scope=\"col\">Peak memory</th></tr></thead><tbody>${rows.join("")}</tbody></table></div>"
 end
 
+# Which of Kex's backends the latest session has no runs of, and why, where
+# the session recorded it.
+let missingBackends(session: Session, benchmark: String) -> String do
+  let notes = BACKENDS.map { |(name, _)| name }
+    .filter { |name| runsOf(session.loaded, benchmark, name).empty? }
+    .reduce([]) do |all, name|
+      match session.loaded.missing.get(key(benchmark, name)) do
+        Just(why) => [...all, "<strong>${label(name)}</strong>: ${escape(why)}"]
+        None      => all
+      end
+    end
+  notes.empty? then "" else $`<p class="missing">Missing in the latest session: ${notes.join(" · ")}</p>`
+end
+
 let regressions(sessions: [Session]) -> String do
   let flagged = sessions.reverse.reduce([]) do |all, session|
     let compared = [
@@ -573,6 +619,7 @@ ${heading(benchmark.name, benchmark.name)}
 <p class="links"><a href="https://github.com/kexhq/bench/blob/main/${benchmark.directory}/spec.md">What it does</a> · <a href="https://github.com/kexhq/bench/tree/main/${benchmark.directory}">the source of every entry</a></p>
 ${languageChart(sessions, benchmark.name)}
 ${backendChart(sessions, benchmark.name)}
+${latest.map { |s| missingBackends(s, benchmark.name) }.or("")}
 ${latestTable}
 ${prevChart(sessions, benchmark.name)}
 </section>`

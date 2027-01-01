@@ -312,7 +312,9 @@ as `kex@head`'s, compiled with `-P browser` (run with Node's default flags) and
 backends are experimental. An entry the compiler refuses with `KEXEB-0041`, as
 using something the backend lacks, is left out and is not a failure; it joins
 by itself once the backend supports it. An entry that fails any other way is
-recorded as one failure and not run again in that session. They have a
+recorded as one failure and not run again in that session. The result file
+lists refusals under `unsupported`, and a benchmark's section says which backend
+the latest session is missing, and why. They have a
 second chart per benchmark, with kex-beam and the native languages, and have no `kex@prev` counterpart, and their compile
 time is not measured. Beside them the site calls `kex@head` **kex-beam**; the
 result files keep `kex@head` and `kex@prev`, which name the build.
@@ -512,6 +514,10 @@ anything can be recomputed:
   "failures": [
     { "benchmark": "regex-redux", "implementation": "bun", "round": 3,
       "reason": "checksum mismatch" }
+  ],
+  "unsupported": [
+    { "benchmark": "fannkuch-redux", "implementation": "kex-js",
+      "reason": "... [KEXEB-0041]: Error, the JavaScript backend does not support `lists.reverse/2` yet" }
   ]
 }
 ```
