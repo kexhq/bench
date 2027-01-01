@@ -542,12 +542,34 @@ let sessionFacts(session: Session) -> String do
 <details><summary>Runtime versions</summary><div class="table-scroll"><table>${versions.join("")}</table></div></details>`
 end
 
+# The sections before the benchmarks: their ids and headings.
+let OVERVIEW = [("regressions", "Changes in Kex"), ("compile", "Compile time"), ("eval", "One line with -e")]
+
+# A section's heading, with a link to the section for readers to copy. The ids
+# are public: people bookmark them, so an id does not change.
+let heading(id: String, title: String) -> String do
+  $`<h2><a class="anchor" href="#${id}" aria-label="Link to ${title}" title="Link to this section">#</a> ${title}</h2>`
+end
+
+let contents -> String do
+  let list(entries: [(String, String)]) -> String do
+    entries.map { |(id, title)| $`<li><a href="#${id}">${title}</a></li>` }.join("")
+  end
+
+  $`<nav class="toc" aria-label="Contents">
+<p class="toc-heading">Kex over time</p>
+<ul>${list(OVERVIEW)}</ul>
+<p class="toc-heading">Benchmarks</p>
+<ul class="toc-benchmarks">${list(Suite.benchmarks.map { |b| (b.name, b.name) })}</ul>
+</nav>`
+end
+
 let page(sessions: [Session]) -> String do
   let latest = sessions.last
   let sections = Suite.benchmarks.map do |benchmark|
     let latestTable = latest.map { |s| table(s, benchmark.name) }.or("")
     $`<section id="${benchmark.name}">
-<h2>${benchmark.name}</h2>
+${heading(benchmark.name, benchmark.name)}
 <p class="links"><a href="https://github.com/kexhq/bench/blob/main/${benchmark.directory}/spec.md">What it does</a> · <a href="https://github.com/kexhq/bench/tree/main/${benchmark.directory}">the source of every entry</a></p>
 ${languageChart(sessions, benchmark.name)}
 ${backendChart(sessions, benchmark.name)}
@@ -589,7 +611,7 @@ ${prevChart(sessions, benchmark.name)}
 <a class="brand" href="https://kex.run">kex</a>
 <span class="brand-sub">bench</span>
 <span class="spacer"></span>
-<nav class="top-links" aria-label="Links"><a href="https://kex.run">kex.run</a><a href="https://docs.kex.run">Docs</a><a href="https://github.com/kexhq/bench">GitHub</a></nav>
+<nav class="top-links" aria-label="Links"><a href="#top">↑ Top</a><a href="https://kex.run">kex.run</a><a href="https://docs.kex.run">Docs</a><a href="https://github.com/kexhq/bench">GitHub</a></nav>
 </div>
 </header>
 <main class="wrap">
@@ -598,19 +620,20 @@ ${prevChart(sessions, benchmark.name)}
 <p class="lede">Kex against Erlang, Elixir, Gleam, Ruby, Python, Node and Bun on the same programs, measured every day on the same machine in the same session. C, Rust and Haskell, where a benchmark has their entry, show what native code reaches. <strong>kex-beam</strong> is Kex on the BEAM, its default; <strong>kex-js</strong> (on Node) and <strong>kex-native</strong> are the same programs on Kex's experimental backends, shown for the benchmarks they can run so far.</p>
 <div class="facts">${facts}</div>
 </div>
+${contents}
 <section id="regressions">
-<h2>Changes in Kex</h2>
+${heading("regressions", "Changes in Kex")}
 <p>Each day, today's Kex and the previous day's run interleaved on the same machine. A change is shown when its whole 95% interval lies beyond ${percent(THRESHOLD)}%.</p>
 ${regressions(sessions)}
 </section>
 <section id="compile">
-<h2>Compile time</h2>
+${heading("compile", "Compile time")}
 <p>How long kex-beam takes to compile every Kex entry in the suite, with its cache off, so each compile does all its work. Each session compiles the suite several times, in shuffled rounds alternating with the previous day's kex.</p>
 ${timeChart(sessions, &.compileSeconds, "s", "Seconds for kex-beam to compile every Kex entry, lower is faster", "No session has timed compiling yet.")}
 ${prevChart(sessions, &.compileVsPrev, "Compiling with kex-beam against the previous day's kex, above 1 is slower", "No session has compiled with the previous day's kex yet.")}
 </section>
 <section id="eval">
-<h2>One line with -e</h2>
+${heading("eval", "One line with -e")}
 <p>How long each language takes to run one line given on its command line (<code>kex -e</code>, <code>erl -eval</code>, <code>elixir -e</code>, <code>ruby -e</code>, <code>python3 -c</code>, <code>node -e</code>, <code>bun -e</code>, <code>ghc -e</code>), from starting to its exit: what a quick check costs. Each session runs it several times, in shuffled rounds, each round a line no round ran before, so no cache answers it.</p>
 ${sessions.last.map(~evalTable).or("")}
 ${timeChart(sessions, &.evalMs, "ms", "Milliseconds for kex-beam to run one line with kex -e, lower is faster", "No session has timed kex -e yet.")}
