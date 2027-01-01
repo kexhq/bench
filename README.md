@@ -22,7 +22,7 @@ machine moves every implementation alike and cancels out of the ratios.
 ## Running a session locally
 
 You need a `kex` built from source (it reads its `src/stdlib` at run time),
-plus `erl`, `elixir`, `gleam`, `ruby`, `python3`, `node` and `bun` on the path.
+plus `clang` (with GMP and PCRE2) for kex-native, and `erl`, `elixir`, `gleam`, `ruby`, `python3`, `node` and `bun` on the path.
 
 ```sh
 KEX_HEAD=~/kex/cmake-build-release/kex BENCH_ROUNDS=3 kex tools/driver.kex
@@ -33,6 +33,10 @@ open _site/index.html
 `BENCH_ONLY=nbody` runs a single benchmark; `KEX_PREV` adds a second kex
 build to compare against. The header of `tools/driver.kex` lists every
 setting.
+
+`KEX_HEAD` also builds the Kex entries for Kex's experimental JavaScript and
+native backends, as `kex-js` and `kex-native`. An entry using something a
+backend does not support yet is left out there, and joins once it does.
 
 ## Adding a benchmark
 

@@ -39,7 +39,8 @@ bench.kex.run is a static site, rebuilt daily, that shows:
 
 - A leaderboard. The cross-language page answers "where are we?", not "which
   language wins?". Results are shown per benchmark, with no combined score.
-- Benchmarking the tree-walk interpreter. Only the BEAM backend is measured.
+- Benchmarking the tree-walk interpreter. The BEAM,
+  JavaScript and native backends are measured.
 - Micro-optimised entries. See "Fairness rules".
 
 ## Two products, two kinds of fairness
@@ -73,6 +74,7 @@ A session is one daily run on one machine. It measures several
 | `kex@head` | main's HEAD | everything |
 | `kex@prev` | the SHA of the previous session's `kex@head` | the daily regression check |
 | `kex@anchor` | a fixed old release (e.g. v0.5.0) | the long-term trend |
+| `kex-js`, `kex-native` | the Kex entries built by `kex@head` for its JavaScript and native backends | how far the experimental backends are |
 | `erlang`, `elixir`, `gleam`, `ruby`, `python`, `node`, `bun` | the other languages | cross-language ratios |
 | `c`, `rust`, `haskell` | native-code references, where a benchmark has their entry | the target for native Kex |
 | `control` | a frozen Erlang program, never edited | machine health |
@@ -298,11 +300,27 @@ the most benchmarks for both Kex and Erlang.
 | Bun | default flags |
 | C | GCC, `-O2 -ffp-contract=off` (every spec fixes float expressions as written; a fused multiply-add changes them). The compiler is `$CC` |
 | Rust | `rustc -C opt-level=3`, edition 2021, standard library only |
-| Haskell | GHC `-O2`, `base` only |
+| Haskell | GHC `-O2`, only the libraries GHC ships with (`base`, `containers`, `text`) |
 
-**Native references.** C, Rust and Haskell have entries only for the
-benchmarks written in them so far (nbody and spectral-norm); a benchmark
-without one is not run for that language, and is not a failure. They appear
+**Kex's other backends.** `kex-js` and `kex-native` are the same source files
+as `kex@head`'s, compiled with `-P browser` (run with Node's default flags) and
+`-P native` (`kex` calls clang with `-O2`; the clang is `$KEX_CLANG`). Both
+backends are experimental. An entry the compiler refuses with `KEXEB-0041`, as
+using something the backend lacks, is left out and is not a failure; it joins
+by itself once the backend supports it. An entry that fails any other way is
+recorded as one failure and not run again in that session. They appear in the
+tables, not on the charts, have no `kex@prev` counterpart, and their compile
+time is not measured. Beside them the site calls `kex@head` **kex-beam**; the
+result files keep `kex@head` and `kex@prev`, which name the build.
+
+**Native references.** C, Rust and Haskell have entries for the
+benchmarks kex-native can run, where their own libraries have what the
+benchmark needs: nbody, spectral-norm, interpreter, map-heavy, string-build
+and startup in all three; pidigits in Haskell only, as C and Rust ship no
+large integers; regex-redux in C only (POSIX `regex.h`), as Rust and GHC ship
+no regular expressions. C ships no map either, so its entries carry the small
+one a C program would. A benchmark
+without an entry is not run for that language, and is not a failure. They appear
 in each benchmark's table but not on the charts: ten series is more than one
 chart can tell apart. Haskell is the closest of the three to Kex, being
 functional and immutable, and its entries are written that way, with

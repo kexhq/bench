@@ -5,6 +5,7 @@
 # Configured by the environment, since a workflow is what runs it:
 #
 #   KEX_HEAD, KEX_PREV, KEX_ANCHOR   paths to `kex` binaries (KEX_HEAD required)
+#                                    (KEX_HEAD also builds kex-js, kex-native)
 #   KEX_HEAD_SHA, KEX_PREV_SHA, ...  the commits they were built from
 #   BENCH_ROUNDS                     measured rounds, after one warmup (15)
 #   BENCH_COMPILE_ROUNDS             rounds of compiling the Kex entries (5)
@@ -14,6 +15,7 @@
 #   BENCH_WORK                       where builds go ("build")
 #   BENCH_RESULTS                    where the result file goes ("results")
 #   CC                               the C compiler for the C entries ("cc")
+#   KEX_CLANG                        the clang kex-native builds with ("clang")
 #
 # docs/design.md explains what is measured and why.
 
@@ -99,6 +101,8 @@ foul optionalEnv(name: String) -> String? = ENV.get(name).into { |v| v.blank? th
 let languageName(language: Language) -> String do
   match language do
     KexLanguage(_) => "kex"
+    KexJs(_)       => "kex"
+    KexNative(_)   => "kex"
     Erlang         => "erlang"
     Elixir         => "elixir"
     Gleam          => "gleam"
@@ -176,16 +180,22 @@ foul providedImplementations -> [Implementation] do
         None       => found
       end
     end
+  let backends = optionalEnv("KEX_HEAD").map do |path|
+    [Implementation { name: "kex-js", language: KexJs(path) },
+     Implementation { name: "kex-native", language: KexNative(path) }]
+  end
   let others = [Erlang, Elixir, Gleam, Ruby, Python, Node, Bun, C(env("CC", "cc")), Rust, Haskell].map do |language|
     Implementation { name: languageName(language), language: language }
   end
 
-  [...kex, ...others]
+  [...kex, ...backends.or([]), ...others]
 end
 
 foul shaOf(implementation: Implementation) -> String? do
   match implementation.name do
     "kex@head"   => optionalEnv("KEX_HEAD_SHA")
+    "kex-js"     => optionalEnv("KEX_HEAD_SHA")
+    "kex-native" => optionalEnv("KEX_HEAD_SHA")
     "kex@prev"   => optionalEnv("KEX_PREV_SHA")
     "kex@anchor" => optionalEnv("KEX_ANCHOR_SHA")
     _            => None
@@ -219,8 +229,8 @@ foul describeMachine -> Machine do
   Machine { id: env("BENCH_MACHINE", "local"), cpu: cpu, cores: cores, memoryMb: memoryMb, kernel: kernel }
 end
 
-# The `kex` binary a Kex implementation is built with; None for any other
-# language.
+# The `kex` binary a Kex implementation on BEAM is built with; None for any
+# other. Only these have their compiling timed.
 let kexBinary(implementation: Implementation) -> String? do
   match implementation.language do
     KexLanguage(kex) => Just(kex)
@@ -292,6 +302,9 @@ main do
                                        round: 0, nanos: nanos })
             end
           end
+          Broken(why) when unsupported?(implementation.language, why) => do
+            IO.printLine("${implementation.name} cannot run ${benchmark.name} yet: ${why}")
+          end
           Broken(why) => do
             failures.push!(Failure { benchmark: benchmark.name, implementation: implementation.name,
                                      round: 0, reason: "build failed: ${why}" })
@@ -302,7 +315,9 @@ main do
   end
 
   # Round 0 is the warmup and is not recorded. In every round, each
-  # benchmark's implementations run in a freshly shuffled order.
+  # benchmark's implementations run in a freshly shuffled order. An entry that
+  # failed on an experimental backend is not run there again: one it cannot
+  # finish yet would fail in every round.
   let groups = [...chosen, Suite.control].map do |benchmark|
     (benchmark, expectedLines(benchmark), runnable.filter { |(b, _)| b.name == benchmark.name }.map { |(_, i)| i })
   end
@@ -311,7 +326,11 @@ main do
   (0..rounds).each do |round|
     IO.printLine("round ${round} of ${rounds}")
     groups.each do |(benchmark, expected, members)|
-      let (order, advanced) = generator.shuffle(members)
+      let running = members.filter do |i|
+        let failed? = failures.any? { |f| f.benchmark == benchmark.name && f.implementation == i.name }
+        !(experimental?(i.language) && failed?)
+      end
+      let (order, advanced) = generator.shuffle(running)
       generator = advanced
       order.mapIndexed { |implementation, position| (implementation, position) }.each do |(implementation, position)|
         let directory = directoryFor(work, implementation, benchmark)
