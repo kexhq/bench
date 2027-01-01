@@ -3,7 +3,9 @@
 Insert, update, delete and look up on one large map with integer keys. Each
 language uses its standard map: persistent maps on the BEAM (each change
 answers a new map, the old one unchanged), and mutable hash tables changed
-in place in Ruby (`Hash`), Python (`dict`) and JavaScript (`Map`).
+in place in Ruby (`Hash`), Python (`dict`), JavaScript (`Map`) and Rust
+(`HashMap`). Haskell's is the persistent `IntMap`. C has no standard map: its
+entry carries an open-addressing hash table.
 
 ## Input
 

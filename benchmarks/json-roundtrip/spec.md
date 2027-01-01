@@ -2,7 +2,8 @@
 
 Serialises a document to JSON text, parses it back, and reads every value:
 a test of each runtime's built-in JSON and of building and walking nested
-data. Every language uses the JSON support it ships with and nothing else.
+data. Every language uses the JSON support it ships with and nothing else, except
+Rust, which ships none and uses `serde_json`, reading into a struct.
 
 ## Input
 

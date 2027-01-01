@@ -5,7 +5,9 @@
 
    Series colors follow the entity on every chart: --series-1 is kex@head
    in the brand amber, then Elixir, Ruby, Python, Node, Bun and Gleam. The
-   order was checked for colour-blind separation against the paper colour. */
+   order was checked for colour-blind separation against the paper colour.
+   kex-js, kex-native, C, Rust and Haskell (8 to 12) share a second chart with
+   kex@head; every pair of those six was checked the same way. */
 
 :root {
   --bg: #fcf5e2;
@@ -32,6 +34,11 @@
   --series-5: #008a17;
   --series-6: #ee7fac;
   --series-7: #9c1f6e;
+  --series-8: #2288f8;
+  --series-9: #96026d;
+  --series-10: #2d37d2;
+  --series-11: #b35ed6;
+  --series-12: #196632;
 
   --better: #1f7a3a;
   --worse: #b42318;
@@ -152,6 +159,11 @@ tbody tr:nth-child(even) > :is(td, th) { background: color-mix(in srgb, var(--bg
 .series-5 { stroke: var(--series-5); } .mark.series-5, .band.series-5, .key.series-5 { fill: var(--series-5); background: var(--series-5); }
 .series-6 { stroke: var(--series-6); } .mark.series-6, .band.series-6, .key.series-6 { fill: var(--series-6); background: var(--series-6); }
 .series-7 { stroke: var(--series-7); } .mark.series-7, .band.series-7, .key.series-7 { fill: var(--series-7); background: var(--series-7); }
+.series-8 { stroke: var(--series-8); } .mark.series-8, .band.series-8, .key.series-8 { fill: var(--series-8); background: var(--series-8); }
+.series-9 { stroke: var(--series-9); } .mark.series-9, .band.series-9, .key.series-9 { fill: var(--series-9); background: var(--series-9); }
+.series-10 { stroke: var(--series-10); } .mark.series-10, .band.series-10, .key.series-10 { fill: var(--series-10); background: var(--series-10); }
+.series-11 { stroke: var(--series-11); } .mark.series-11, .band.series-11, .key.series-11 { fill: var(--series-11); background: var(--series-11); }
+.series-12 { stroke: var(--series-12); } .mark.series-12, .band.series-12, .key.series-12 { fill: var(--series-12); background: var(--series-12); }
 .chart .mark { stroke: var(--bg); stroke-width: 2; }
 
 /* Hover: each session is a column; hovering or focusing it draws the
@@ -164,7 +176,8 @@ tbody tr:nth-child(even) > :is(td, th) { background: color-mix(in srgb, var(--bg
 .chart .focus { stroke: var(--bg); stroke-width: 2; }
 .focus.series-1 { fill: var(--series-1); } .focus.series-2 { fill: var(--series-2); } .focus.series-3 { fill: var(--series-3); }
 .focus.series-4 { fill: var(--series-4); } .focus.series-5 { fill: var(--series-5); } .focus.series-6 { fill: var(--series-6); }
-.focus.series-7 { fill: var(--series-7); }
+.focus.series-7 { fill: var(--series-7); } .focus.series-8 { fill: var(--series-8); } .focus.series-9 { fill: var(--series-9); }
+.focus.series-10 { fill: var(--series-10); } .focus.series-11 { fill: var(--series-11); } .focus.series-12 { fill: var(--series-12); }
 .chart svg:has(.column:is(:hover, :focus-visible)) :is(.line, .band, .whisker, .mark) { opacity: 0.35; }
 .tip { pointer-events: none; }
 .tip-box { fill: #fffaf0; stroke: var(--line-strong); stroke-width: 1; filter: drop-shadow(0 4px 10px rgba(42, 28, 10, 0.12)); }

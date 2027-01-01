@@ -48,6 +48,8 @@ env:
   GCC_VERSION: "14"
   RUST_VERSION: "1.100.0"
   GHC_VERSION: "9.14.1"
+  # What kex-native is built with.
+  CLANG_VERSION: "18"
 
 jobs:
   session:
@@ -140,6 +142,11 @@ jobs:
         if: github.event_name != 'push'
         run: sudo apt-get install -y gcc-${{ env.GCC_VERSION }}
 
+      # clang uses the newest GCC's C++ library, so that one's headers too.
+      - name: Install clang for kex-native
+        if: github.event_name != 'push'
+        run: sudo apt-get install -y clang-${{ env.CLANG_VERSION }} libstdc++-${{ env.GCC_VERSION }}-dev
+
       - uses: dtolnay/rust-toolchain@master
         if: github.event_name != 'push'
         with:
@@ -158,6 +165,7 @@ jobs:
           KEX_PREV: ${{ steps.commits.outputs.prev != '' && format('{0}/kex-prev/build/kex', github.workspace) || '' }}
           KEX_PREV_SHA: ${{ steps.commits.outputs.prev }}
           CC: gcc-${{ env.GCC_VERSION }}
+          KEX_CLANG: clang-${{ env.CLANG_VERSION }}
           BENCH_ROUNDS: ${{ inputs.rounds || '15' }}
           BENCH_MACHINE: github-ubuntu-24.04
         run: kex-head/build/kex tools/driver.kex

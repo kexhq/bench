@@ -13,6 +13,7 @@ language uses the lightweight concurrency it ships with:
 | Ruby | a `Thread` | a `Thread::Queue` |
 | Python | an `asyncio` task | an `asyncio.Queue` |
 | Node, Bun | an `async` function | a promise-based inbox written in the entry (the language has none) |
+| Rust | a `thread` of the operating system (the language has nothing lighter) | an `mpsc` channel |
 
 BEAM processes are preemptively scheduled across cores and copy each
 message; JavaScript's async functions all run on one thread and hand over

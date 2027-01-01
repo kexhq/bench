@@ -12,6 +12,7 @@ collection code has. Each language writes it the way its own guides teach:
 | Ruby | a chain of `select`, `map` and `sum` |
 | Python | generator expressions into `sum` |
 | Node, Bun | a chain of array methods |
+| Rust | a chain of iterator adapters |
 
 Whether a step builds an intermediate list is up to the language: that is
 what is measured.

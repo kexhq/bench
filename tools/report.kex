@@ -41,6 +41,14 @@ record CompileRun do
   nanos          : Integer
 end
 
+# A build of Kex and its time over another implementation's; `than` names
+# that one where the row does not say it.
+record Against do
+  kex   : String
+  ratio : Stats.Estimate
+  than  : String = ""
+end
+
 # How one implementation did in one session.
 record Row do
   implementation : String
@@ -48,7 +56,8 @@ record Row do
   processMs      : Float?
   memoryMb       : Float?
   vsErlang       : Stats.Estimate?
-  vsKex          : Stats.Estimate?   # kex@head's time over this one's
+  vsKex          : Against?          # kex@head's time over this one's
+  vsFaster       : Against?          # the same for a backend faster than kex@head
 end
 
 # What a session says about one benchmark.
@@ -75,10 +84,25 @@ let LANGUAGES = [("kex@head", 1), ("elixir", 2), ("gleam", 7), ("ruby", 3), ("py
 let BASELINE = "erlang"
 
 # The languages compiled ahead to native code, the reference native Kex must
-# match: in each benchmark's table, not on the charts (ten series is past
-# what one chart can tell apart).
-let REFERENCES = ["c", "rust", "haskell"]
+# match, and their colors: on a chart of their own with Kex's backends, as
+# twelve series are past what one chart can tell apart.
+let REFERENCES = [("c", 10), ("rust", 11), ("haskell", 12)]
+
+# The same Kex entries on Kex's JavaScript and native backends, where they can
+# run them yet.
+let BACKENDS = [("kex-js", 8), ("kex-native", 9)]
 let KEX = "kex@head"
+
+# What the site calls an implementation. The result files say which build of
+# Kex on BEAM ran; beside kex-js and kex-native, the page says which backend.
+let label(implementation: String) -> String do
+  match implementation do
+    "kex@head"   => "kex-beam"
+    "kex@prev"   => "kex-beam (previous day)"
+    "kex@anchor" => "kex-beam (anchor)"
+    _            => implementation
+  end
+end
 
 # The page's title and summary, as kex.run titles its pages ("Installation
 # | Kex"), also used for link previews.
@@ -218,10 +242,43 @@ let pairedTotals(a: Map<Integer, Integer>, b: Map<Integer, Integer>) -> [Float] 
   end
 end
 
+# kex@head against `implementation`; another build of Kex is itself compared
+# with kex@head.
+let againstKex(loaded: Loaded, benchmark: String, implementation: String) -> Against? do
+  return None if implementation == KEX
+  let runs = runsOf(loaded, benchmark, implementation)
+  let kex = runsOf(loaded, benchmark, KEX)
+  if implementation.startsWith?("kex")
+    return Stats.estimate(paired(runs, kex)).map do |ratio|
+      Against { kex: implementation, ratio: ratio, than: " than ${label(KEX)}" }
+    end
+  end
+
+  Stats.estimate(paired(kex, runs)).map { |ratio| Against { kex: KEX, ratio: ratio } }
+end
+
+# The fastest of Kex's other backends against another language, where it beats
+# kex@head on `benchmark`.
+let fasterBackend(loaded: Loaded, benchmark: String, implementation: String) -> Against? do
+  return None if implementation.startsWith?("kex")
+  let runs = runsOf(loaded, benchmark, implementation)
+  let kex = runsOf(loaded, benchmark, KEX)
+  let faster = BACKENDS.map { |(name, _)| name }.filter do |name|
+    Stats.estimate(paired(runsOf(loaded, benchmark, name), kex)).map { |e| e.high < 1.0 }.or(false)
+  end
+  let compared = faster.reduce([]) do |all, name|
+    match Stats.estimate(paired(runsOf(loaded, benchmark, name), runs)) do
+      Just(ratio) => [...all, Against { kex: name, ratio: ratio }]
+      None        => all
+    end
+  end
+
+  compared.sortBy { |a| a.ratio.value }.first
+end
+
 let row(loaded: Loaded, benchmark: String, implementation: String) -> Row do
   let runs = runsOf(loaded, benchmark, implementation)
   let baseline = runsOf(loaded, benchmark, BASELINE)
-  let kex = runsOf(loaded, benchmark, KEX)
 
   Row {
     implementation: implementation,
@@ -229,13 +286,15 @@ let row(loaded: Loaded, benchmark: String, implementation: String) -> Row do
     processMs: Stats.median(runs.map { |r| r.processNs / 1000000.0 }),
     memoryMb: Stats.median(runs.filter { |r| r.rssKb.set? }.map { |r| r.rssKb.or(0) / 1024.0 }),
     vsErlang: implementation == BASELINE then None else Stats.estimate(paired(runs, baseline)),
-    vsKex: implementation == KEX then None else Stats.estimate(paired(kex, runs))
+    vsKex: againstKex(loaded, benchmark, implementation),
+    vsFaster: fasterBackend(loaded, benchmark, implementation)
   }
 end
 
 let summarize(loaded: Loaded) -> Session do
   let spread = Stats.spread(runsOf(loaded, Suite.control.name, BASELINE).map { |r| r.kernelNs * 1.0 })
-  let names = ["kex@head", "kex@prev", "kex@anchor", BASELINE, ...LANGUAGES.drop(1).map { |(n, _)| n }, ...REFERENCES]
+  let names = ["kex@head", "kex@prev", "kex@anchor", ...BACKENDS.map { |(n, _)| n }, BASELINE,
+               ...[...LANGUAGES.drop(1), ...REFERENCES].map { |(n, _)| n }]
   let summaries = Suite.benchmarks.map do |benchmark|
     let present = names.filter { |n| !runsOf(loaded, benchmark.name, n).empty? }
     let head = runsOf(loaded, benchmark.name, "kex@head")
@@ -272,12 +331,14 @@ let interval(estimate: Stats.Estimate, unit: String) -> String do
   "${fixed(estimate.value)}${unit} <span class=\"ci\">${fixed(estimate.low)}–${fixed(estimate.high)}</span>"
 end
 
-# How kex@head compares with another implementation, from the paired ratio of
+# How Kex compares with another implementation, from the paired ratio of
 # their times: better or worse only when the whole interval says so.
-let versus(estimate: Stats.Estimate) -> (String, Chart.Tone) do
+let versus(against: Against) -> (String, Chart.Tone) do
+  let name = against.than.empty? then "${label(against.kex)} " else ""
+  let ratio = against.ratio
   let factor(f: Float) -> String = f < 1.1 then "${percent(f - 1.0)}%" else "${fixed(f)}×"
-  return ("▲ kex ${factor(1.0 / estimate.value)} faster", Chart.Better) if estimate.high < 1.0
-  return ("▼ kex ${factor(estimate.value)} slower", Chart.Worse) if estimate.low > 1.0
+  return ("▲ ${name}${factor(1.0 / ratio.value)} faster${against.than}", Chart.Better) if ratio.high < 1.0
+  return ("▼ ${name}${factor(ratio.value)} slower${against.than}", Chart.Worse) if ratio.low > 1.0
   ("≈ no clear difference", Chart.Plain)
 end
 
@@ -303,8 +364,10 @@ let rowOf(session: Session, benchmark: String, implementation: String) -> Row? d
   summaryOf(session, benchmark).into { |s| s.rows.find { |r| r.implementation == implementation } }
 end
 
-let languageChart(sessions: [Session], benchmark: String) -> String do
-  let series = LANGUAGES.map do |(name, hue)|
+# The implementations in `shown`, with their colors, against Erlang over the
+# sessions: those that have run `benchmark`.
+let seriesOf(sessions: [Session], benchmark: String, shown: [(String, Integer)]) -> [Chart.Series] do
+  let series = shown.map do |(name, hue)|
     let points = sessions.mapIndexed { |session, index| (session, index) }.reduce([]) do |all, (session, index)|
       match rowOf(session, benchmark, name).into(&.vsErlang) do
         Just(e) => do
@@ -317,13 +380,32 @@ let languageChart(sessions: [Session], benchmark: String) -> String do
         None    => all
       end
     end
-    Chart.Series { name: name, hue: hue, points: points }
+    Chart.Series { name: label(name), hue: hue, points: points }
   end
 
+  series.filter { |s| !s.points.empty? }
+end
+
+let languageChart(sessions: [Session], benchmark: String) -> String do
+  let title = "${benchmark}: ${timeName(benchmark)} as a multiple of Erlang's, the baseline (1×); lower is faster"
+  againstErlang(sessions, title, seriesOf(sessions, benchmark, LANGUAGES))
+end
+
+# Kex on each of its backends beside the native languages; nothing for a
+# benchmark that only kex-beam runs.
+let backendChart(sessions: [Session], benchmark: String) -> String do
+  let others = seriesOf(sessions, benchmark, [...BACKENDS, ...REFERENCES])
+  return "" if others.empty?
+  let title = "${benchmark}: Kex's backends and native languages, ${timeName(benchmark)} as a multiple of Erlang's; lower is faster"
+
+  againstErlang(sessions, title, [...seriesOf(sessions, benchmark, [(KEX, 1)]), ...others])
+end
+
+let againstErlang(sessions: [Session], title: String, series: [Chart.Series]) -> String do
   Chart.render(Chart.Chart {
-    title: "${benchmark}: ${timeName(benchmark)} as a multiple of Erlang's, the baseline (1×); lower is faster",
+    title: title,
     labels: sessions.map { |s| s.loaded.date },
-    series: series.filter { |s| !s.points.empty? },
+    series: series,
     logScale?: true,
     reference: Just(1.0),
     referenceLabel: "Erlang = 1× (baseline)"
@@ -338,12 +420,12 @@ let prevChart(sessions: [Session], benchmark: String) -> String do
       None    => all
     end
   end
-  return "<p class=\"empty\">No session has measured kex@prev yet.</p>" if points.empty?
+  return "<p class=\"empty\">No session has compared with the previous day's kex yet.</p>" if points.empty?
 
   Chart.render(Chart.Chart {
-    title: "${benchmark}: kex@head against the previous day's kex, above 1 is slower",
+    title: "${benchmark}: kex-beam against the previous day's kex, above 1 is slower",
     labels: sessions.map { |s| s.loaded.date },
-    series: [Chart.Series { name: "kex@head", hue: 1, points: points }],
+    series: [Chart.Series { name: label(KEX), hue: 1, points: points }],
     reference: Just(1.0),
     referenceLabel: "previous day's kex = 1×"
   })
@@ -364,7 +446,7 @@ let timeChart(sessions: [Session], pick: (Session) -> Stats.Estimate?, unit: Str
   Chart.render(Chart.Chart {
     title: title,
     labels: sessions.map { |s| s.loaded.date },
-    series: [Chart.Series { name: "kex@head", hue: 1, points: points }],
+    series: [Chart.Series { name: label(KEX), hue: 1, points: points }],
     unit: " ${unit}"
   })
 end
@@ -384,7 +466,7 @@ let prevChart(sessions: [Session], pick: (Session) -> Stats.Estimate?, title: St
   Chart.render(Chart.Chart {
     title: title,
     labels: sessions.map { |s| s.loaded.date },
-    series: [Chart.Series { name: "kex@head", hue: 1, points: points }],
+    series: [Chart.Series { name: label(KEX), hue: 1, points: points }],
     reference: Just(1.0),
     referenceLabel: "previous day's kex = 1×"
   })
@@ -399,7 +481,7 @@ let evalTable(session: Session) -> String do
     .filter { |(_, e)| e.set? }
     .sortBy { |(_, e)| e.map(&.value).or(0.0) }
     .map do |(n, e)|
-      "<tr><th scope=\"row\">${escape(n)}</th><td>${e.map { |x| interval(x, " ms") }.or("–")}</td></tr>"
+      "<tr><th scope=\"row\">${escape(label(n))}</th><td>${e.map { |x| interval(x, " ms") }.or("–")}</td></tr>"
     end
   return "" if rows.empty?
 
@@ -407,18 +489,23 @@ let evalTable(session: Session) -> String do
 end
 
 let table(session: Session, benchmark: String) -> String do
-  let rows = summaryOf(session, benchmark).map(&.rows).or([]).map do |r|
+  let shown = summaryOf(session, benchmark).map(&.rows).or([])
+  # Only where another backend beats kex@head.
+  let faster? = shown.any? { |r| r.vsFaster.set? }
+  let rows = shown.map do |r|
     let kernel = r.kernelMs.map { |e| interval(e, " ms") }.or("–")
     let ratio = r.implementation == BASELINE then "baseline" else r.vsErlang.map { |e| interval(e, "×") }.or("–")
     let process = r.processMs.map { |ms| "${fixed(ms)} ms" }.or("–")
     let memory = r.memoryMb.map { |mb| "${fixed(mb)} MB" }.or("–")
     let against = r.vsKex.map(~versus).map(~toned).or("–")
-    "<tr><th scope=\"row\">${escape(r.implementation)}</th><td>${kernel}</td><td>${ratio}</td><td>${against}</td><td>${process}</td><td>${memory}</td></tr>"
+    let faster = faster? then "<td>${r.vsFaster.map(~versus).map(~toned).or("–")}</td>" else ""
+    "<tr><th scope=\"row\">${escape(label(r.implementation))}</th><td>${kernel}</td><td>${ratio}</td><td>${against}</td>${faster}<td>${process}</td><td>${memory}</td></tr>"
   end
 
   let measured = timeName(benchmark).capitalize
+  let fasterHeading = faster? then "<th scope=\"col\">A faster Kex backend against it</th>" else ""
 
-  "<div class=\"table-scroll\"><table><thead><tr><th scope=\"col\">Implementation</th><th scope=\"col\">${measured} (95% interval)</th><th scope=\"col\">× Erlang</th><th scope=\"col\">kex@head against it</th><th scope=\"col\">Process time</th><th scope=\"col\">Peak memory</th></tr></thead><tbody>${rows.join("")}</tbody></table></div>"
+  "<div class=\"table-scroll\"><table><thead><tr><th scope=\"col\">Implementation</th><th scope=\"col\">${measured} (95% interval)</th><th scope=\"col\">× Erlang</th><th scope=\"col\">kex-beam against it</th>${fasterHeading}<th scope=\"col\">Process time</th><th scope=\"col\">Peak memory</th></tr></thead><tbody>${rows.join("")}</tbody></table></div>"
 end
 
 let regressions(sessions: [Session]) -> String do
@@ -437,7 +524,7 @@ let regressions(sessions: [Session]) -> String do
   end
   return "<p class=\"empty\">No change beyond the noise threshold (${percent(THRESHOLD)}%) so far.</p>" if flagged.empty?
   let items = flagged.map do |(session, benchmark, e, v)|
-    "<li><strong>${escape(session.loaded.date)}</strong> ${escape(benchmark)}: kex@head is <strong>${v}</strong>, ${interval(e, "×")} of kex@prev</li>"
+    "<li><strong>${escape(session.loaded.date)}</strong> ${escape(benchmark)}: kex-beam is <strong>${v}</strong>, ${interval(e, "×")} of the previous day's</li>"
   end
 
   "<ul class=\"flags\">${items.join("")}</ul>"
@@ -448,7 +535,7 @@ let sessionFacts(session: Session) -> String do
   let health = session.spread.map { |s| "control spread ${percent(s)}%" }.or("no control measured")
   let reliability = session.reliable? then "<span class=\"badge\">reliable</span>" else "<span class=\"badge warn\">unreliable</span> the machine was too noisy to flag regressions"
   let versions = loaded.versions.entries.sortBy { |(n, _)| n }.map do |(n, v)|
-    "<tr><th scope=\"row\">${escape(n)}</th><td>${escape(v)}</td></tr>"
+    "<tr><th scope=\"row\">${escape(label(n))}</th><td>${escape(v)}</td></tr>"
   end
 
   $`<p>Latest session: <strong>${escape(loaded.date)}</strong> on ${escape(loaded.cpu)} (${escape(loaded.machine)}), ${health}, ${reliability}. ${loaded.failures} failed runs.</p>
@@ -463,6 +550,7 @@ let page(sessions: [Session]) -> String do
 <h2>${benchmark.name}</h2>
 <p class="links"><a href="https://github.com/kexhq/bench/blob/main/${benchmark.directory}/spec.md">What it does</a> · <a href="https://github.com/kexhq/bench/tree/main/${benchmark.directory}">the source of every entry</a></p>
 ${languageChart(sessions, benchmark.name)}
+${backendChart(sessions, benchmark.name)}
 ${latestTable}
 ${prevChart(sessions, benchmark.name)}
 </section>`
@@ -507,7 +595,7 @@ ${prevChart(sessions, benchmark.name)}
 <main class="wrap">
 <div class="hero">
 <h1>How fast is Kex?</h1>
-<p class="lede">Kex against Erlang, Elixir, Gleam, Ruby, Python, Node and Bun on the same programs, measured every day on the same machine in the same session. C, Rust and Haskell, where a benchmark has their entry, show what native code reaches.</p>
+<p class="lede">Kex against Erlang, Elixir, Gleam, Ruby, Python, Node and Bun on the same programs, measured every day on the same machine in the same session. C, Rust and Haskell, where a benchmark has their entry, show what native code reaches. <strong>kex-beam</strong> is Kex on the BEAM, its default; <strong>kex-js</strong> (on Node) and <strong>kex-native</strong> are the same programs on Kex's experimental backends, shown for the benchmarks they can run so far.</p>
 <div class="facts">${facts}</div>
 </div>
 <section id="regressions">
@@ -517,16 +605,16 @@ ${regressions(sessions)}
 </section>
 <section id="compile">
 <h2>Compile time</h2>
-<p>How long kex@head takes to compile every Kex entry in the suite, with its cache off, so each compile does all its work. Each session compiles the suite several times, in shuffled rounds alternating with the previous day's kex.</p>
-${timeChart(sessions, &.compileSeconds, "s", "Seconds for kex@head to compile every Kex entry, lower is faster", "No session has timed compiling yet.")}
-${prevChart(sessions, &.compileVsPrev, "Compiling with kex@head against the previous day's kex, above 1 is slower", "No session has compiled with kex@prev yet.")}
+<p>How long kex-beam takes to compile every Kex entry in the suite, with its cache off, so each compile does all its work. Each session compiles the suite several times, in shuffled rounds alternating with the previous day's kex.</p>
+${timeChart(sessions, &.compileSeconds, "s", "Seconds for kex-beam to compile every Kex entry, lower is faster", "No session has timed compiling yet.")}
+${prevChart(sessions, &.compileVsPrev, "Compiling with kex-beam against the previous day's kex, above 1 is slower", "No session has compiled with the previous day's kex yet.")}
 </section>
 <section id="eval">
 <h2>One line with -e</h2>
 <p>How long each language takes to run one line given on its command line (<code>kex -e</code>, <code>erl -eval</code>, <code>elixir -e</code>, <code>ruby -e</code>, <code>python3 -c</code>, <code>node -e</code>, <code>bun -e</code>, <code>ghc -e</code>), from starting to its exit: what a quick check costs. Each session runs it several times, in shuffled rounds, each round a line no round ran before, so no cache answers it.</p>
 ${sessions.last.map(~evalTable).or("")}
-${timeChart(sessions, &.evalMs, "ms", "Milliseconds for kex@head to run one line with kex -e, lower is faster", "No session has timed kex -e yet.")}
-${prevChart(sessions, &.evalVsPrev, "kex -e with kex@head against the previous day's kex, above 1 is slower", "No session has timed kex -e with kex@prev yet.")}
+${timeChart(sessions, &.evalMs, "ms", "Milliseconds for kex-beam to run one line with kex -e, lower is faster", "No session has timed kex -e yet.")}
+${prevChart(sessions, &.evalVsPrev, "kex -e with kex-beam against the previous day's kex, above 1 is slower", "No session has timed kex -e with the previous day's kex yet.")}
 </section>
 ${sections.join("\n")}
 </main>

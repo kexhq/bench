@@ -4,7 +4,7 @@ Takes a packed binary message apart, packet by packet, and checks each
 packet's checksum: what code reading network protocols and file formats
 does. Each language reads bytes the way it is meant to: bit patterns in
 Erlang, Elixir and Gleam, `Binary` in Kex, `unpack` in Ruby and Python,
-`DataView` in JavaScript.
+`DataView` in JavaScript, `from_be_bytes` on slices in Rust.
 
 ## Input
 

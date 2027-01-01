@@ -22,7 +22,7 @@ machine moves every implementation alike and cancels out of the ratios.
 ## Running a session locally
 
 You need a `kex` built from source (it reads its `src/stdlib` at run time),
-plus `erl`, `elixir`, `gleam`, `ruby`, `python3`, `node` and `bun` on the path.
+plus `clang` (with GMP and PCRE2) for kex-native, and `erl`, `elixir`, `gleam`, `ruby`, `python3`, `node` and `bun` on the path.
 
 ```sh
 KEX_HEAD=~/kex/cmake-build-release/kex BENCH_ROUNDS=3 kex tools/driver.kex
@@ -34,12 +34,17 @@ open _site/index.html
 build to compare against. The header of `tools/driver.kex` lists every
 setting.
 
+`KEX_HEAD` also builds the Kex entries for Kex's experimental JavaScript and
+native backends, as `kex-js` and `kex-native`. An entry using something a
+backend does not support yet is left out there, and joins once it does.
+
 ## Adding a benchmark
 
 1. `benchmarks/<name>/spec.md`: what the program computes, precisely enough
    that every entry does the same work, and what it prints.
 2. One entry per language, each idiomatic and standard-library only (for
-   Gleam, the packages in `tools/gleam/gleam.toml`). Each
+   Gleam, the packages in `tools/gleam/gleam.toml`; for Rust, the crates in
+   `tools/rust/Cargo.toml`). Each
    measures its own kernel after one untimed warmup run and prints
    `bench kernel_ns=<n>` as its last line.
 3. `expected.txt`: the output every entry must print, from a real run.
