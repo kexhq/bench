@@ -56,7 +56,8 @@ record Row do
   processMs      : Float?
   memoryMb       : Float?
   vsErlang       : Stats.Estimate?
-  vsKex          : Against?          # Kex's time over this one's
+  vsKex          : Against?          # kex@head's time over this one's
+  vsFaster       : Against?          # the same for a backend faster than kex@head
 end
 
 # What a session says about one benchmark.
@@ -241,20 +242,33 @@ let pairedTotals(a: Map<Integer, Integer>, b: Map<Integer, Integer>) -> [Float] 
   end
 end
 
-# Kex against `implementation`: whichever backend is fastest on `benchmark`,
-# for another language. Another build of Kex is itself compared with kex@head.
-let fastestKex(loaded: Loaded, benchmark: String, implementation: String) -> Against? do
+# kex@head against `implementation`; another build of Kex is itself compared
+# with kex@head.
+let againstKex(loaded: Loaded, benchmark: String, implementation: String) -> Against? do
   return None if implementation == KEX
   let runs = runsOf(loaded, benchmark, implementation)
+  let kex = runsOf(loaded, benchmark, KEX)
   if implementation.startsWith?("kex")
-    return Stats.estimate(paired(runs, runsOf(loaded, benchmark, KEX))).map do |ratio|
+    return Stats.estimate(paired(runs, kex)).map do |ratio|
       Against { kex: implementation, ratio: ratio, than: " than ${label(KEX)}" }
     end
   end
-  let candidates = [KEX, ...BACKENDS.map { |(n, _)| n }]
-  let compared = candidates.reduce([]) do |all, kex|
-    match Stats.estimate(paired(runsOf(loaded, benchmark, kex), runs)) do
-      Just(ratio) => [...all, Against { kex: kex, ratio: ratio }]
+
+  Stats.estimate(paired(kex, runs)).map { |ratio| Against { kex: KEX, ratio: ratio } }
+end
+
+# The fastest of Kex's other backends against another language, where it beats
+# kex@head on `benchmark`.
+let fasterBackend(loaded: Loaded, benchmark: String, implementation: String) -> Against? do
+  return None if implementation.startsWith?("kex")
+  let runs = runsOf(loaded, benchmark, implementation)
+  let kex = runsOf(loaded, benchmark, KEX)
+  let faster = BACKENDS.map { |(name, _)| name }.filter do |name|
+    Stats.estimate(paired(runsOf(loaded, benchmark, name), kex)).map { |e| e.high < 1.0 }.or(false)
+  end
+  let compared = faster.reduce([]) do |all, name|
+    match Stats.estimate(paired(runsOf(loaded, benchmark, name), runs)) do
+      Just(ratio) => [...all, Against { kex: name, ratio: ratio }]
       None        => all
     end
   end
@@ -272,7 +286,8 @@ let row(loaded: Loaded, benchmark: String, implementation: String) -> Row do
     processMs: Stats.median(runs.map { |r| r.processNs / 1000000.0 }),
     memoryMb: Stats.median(runs.filter { |r| r.rssKb.set? }.map { |r| r.rssKb.or(0) / 1024.0 }),
     vsErlang: implementation == BASELINE then None else Stats.estimate(paired(runs, baseline)),
-    vsKex: fastestKex(loaded, benchmark, implementation)
+    vsKex: againstKex(loaded, benchmark, implementation),
+    vsFaster: fasterBackend(loaded, benchmark, implementation)
   }
 end
 
@@ -319,12 +334,12 @@ end
 # How Kex compares with another implementation, from the paired ratio of
 # their times: better or worse only when the whole interval says so.
 let versus(against: Against) -> (String, Chart.Tone) do
-  let name = label(against.kex)
+  let name = against.than.empty? then "${label(against.kex)} " else ""
   let ratio = against.ratio
   let factor(f: Float) -> String = f < 1.1 then "${percent(f - 1.0)}%" else "${fixed(f)}×"
-  return ("▲ ${name} ${factor(1.0 / ratio.value)} faster${against.than}", Chart.Better) if ratio.high < 1.0
-  return ("▼ ${name} ${factor(ratio.value)} slower${against.than}", Chart.Worse) if ratio.low > 1.0
-  ("≈ ${name}: no clear difference${against.than.empty? then "" else " from ${label(KEX)}"}", Chart.Plain)
+  return ("▲ ${name}${factor(1.0 / ratio.value)} faster${against.than}", Chart.Better) if ratio.high < 1.0
+  return ("▼ ${name}${factor(ratio.value)} slower${against.than}", Chart.Worse) if ratio.low > 1.0
+  ("≈ no clear difference", Chart.Plain)
 end
 
 let toned(note: (String, Chart.Tone)) -> String do
@@ -474,18 +489,23 @@ let evalTable(session: Session) -> String do
 end
 
 let table(session: Session, benchmark: String) -> String do
-  let rows = summaryOf(session, benchmark).map(&.rows).or([]).map do |r|
+  let shown = summaryOf(session, benchmark).map(&.rows).or([])
+  # Only where another backend beats kex@head.
+  let faster? = shown.any? { |r| r.vsFaster.set? }
+  let rows = shown.map do |r|
     let kernel = r.kernelMs.map { |e| interval(e, " ms") }.or("–")
     let ratio = r.implementation == BASELINE then "baseline" else r.vsErlang.map { |e| interval(e, "×") }.or("–")
     let process = r.processMs.map { |ms| "${fixed(ms)} ms" }.or("–")
     let memory = r.memoryMb.map { |mb| "${fixed(mb)} MB" }.or("–")
     let against = r.vsKex.map(~versus).map(~toned).or("–")
-    "<tr><th scope=\"row\">${escape(label(r.implementation))}</th><td>${kernel}</td><td>${ratio}</td><td>${against}</td><td>${process}</td><td>${memory}</td></tr>"
+    let faster = faster? then "<td>${r.vsFaster.map(~versus).map(~toned).or("–")}</td>" else ""
+    "<tr><th scope=\"row\">${escape(label(r.implementation))}</th><td>${kernel}</td><td>${ratio}</td><td>${against}</td>${faster}<td>${process}</td><td>${memory}</td></tr>"
   end
 
   let measured = timeName(benchmark).capitalize
+  let fasterHeading = faster? then "<th scope=\"col\">A faster Kex backend against it</th>" else ""
 
-  "<div class=\"table-scroll\"><table><thead><tr><th scope=\"col\">Implementation</th><th scope=\"col\">${measured} (95% interval)</th><th scope=\"col\">× Erlang</th><th scope=\"col\">Fastest Kex against it</th><th scope=\"col\">Process time</th><th scope=\"col\">Peak memory</th></tr></thead><tbody>${rows.join("")}</tbody></table></div>"
+  "<div class=\"table-scroll\"><table><thead><tr><th scope=\"col\">Implementation</th><th scope=\"col\">${measured} (95% interval)</th><th scope=\"col\">× Erlang</th><th scope=\"col\">kex-beam against it</th>${fasterHeading}<th scope=\"col\">Process time</th><th scope=\"col\">Peak memory</th></tr></thead><tbody>${rows.join("")}</tbody></table></div>"
 end
 
 let regressions(sessions: [Session]) -> String do
