@@ -256,6 +256,10 @@ fixes:
    `gleam_json` and `gleam_regexp`, which wrap or stand in for what OTP
    ships. None of them has a monotonic
    clock, so each entry declares Erlang's as an external function.
+   Rust ships no JSON, large integers or regular expressions, and C no fast
+   regular expressions, so those entries use what their users do: the crates
+   `serde_json`, `num-bigint` and `regex`, pinned in `tools/rust`, and PCRE2
+   with its JIT (POSIX's `regex.h` took five times as long).
 4. **Reviewed.** Each entry should be reviewed by someone who uses that
    language. The site links every entry's source and invites pull requests.
 5. **Same algorithm.** Enforced by the specification and by review.
@@ -299,7 +303,7 @@ the most benchmarks for both Kex and Erlang.
 | Node | default flags |
 | Bun | default flags |
 | C | GCC, `-O2 -ffp-contract=off` (every spec fixes float expressions as written; a fused multiply-add changes them). The compiler is `$CC` |
-| Rust | `rustc -C opt-level=3`, edition 2021, standard library only |
+| Rust | `rustc -C opt-level=3`, edition 2021, standard library only, except the crates in `tools/rust`, built by Cargo's release profile |
 | Haskell | GHC `-O2`, only the libraries GHC ships with (`base`, `containers`, `text`) |
 
 **Kex's other backends.** `kex-js` and `kex-native` are the same source files
@@ -308,21 +312,19 @@ as `kex@head`'s, compiled with `-P browser` (run with Node's default flags) and
 backends are experimental. An entry the compiler refuses with `KEXEB-0041`, as
 using something the backend lacks, is left out and is not a failure; it joins
 by itself once the backend supports it. An entry that fails any other way is
-recorded as one failure and not run again in that session. They appear in the
-tables, not on the charts, have no `kex@prev` counterpart, and their compile
+recorded as one failure and not run again in that session. They have a
+second chart per benchmark, with kex-beam and the native languages, and have no `kex@prev` counterpart, and their compile
 time is not measured. Beside them the site calls `kex@head` **kex-beam**; the
 result files keep `kex@head` and `kex@prev`, which name the build.
 
-**Native references.** C, Rust and Haskell have entries for the
-benchmarks kex-native can run, where their own libraries have what the
-benchmark needs: nbody, spectral-norm, interpreter, map-heavy, string-build
-and startup in all three; pidigits in Haskell only, as C and Rust ship no
-large integers; regex-redux in C only (POSIX `regex.h`), as Rust and GHC ship
-no regular expressions. C ships no map either, so its entries carry the small
-one a C program would. A benchmark
+**Native references.** Rust has an entry for every benchmark. C and
+Haskell have them for the benchmarks kex-native can run: nbody, spectral-norm,
+interpreter, map-heavy, string-build and startup in both, regex-redux in C and
+pidigits in Haskell. C ships no map, so its entries carry the small one a C
+program would. A benchmark
 without an entry is not run for that language, and is not a failure. They appear
-in each benchmark's table but not on the charts: ten series is more than one
-chart can tell apart. Haskell is the closest of the three to Kex, being
+in each benchmark's table and on its second chart, beside Kex's backends:
+twelve series are more than one chart can tell apart. Haskell is the closest of the three to Kex, being
 functional and immutable, and its entries are written that way, with
 records and lists.
 

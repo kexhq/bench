@@ -17,6 +17,7 @@ language uses the concurrency it ships with, as in `process-ring`:
 | Ruby | a `Thread` reading a `Thread::Queue` | a request carrying the client's own queue |
 | Python | an `asyncio` task reading an `asyncio.Queue` | a request carrying a future |
 | Node, Bun | an `async` function reading a promise-based inbox written in the entry | a request carrying a promise's `resolve` |
+| Rust | a `thread` reading an `mpsc` channel | a request carrying the client's own channel |
 
 BEAM clients run in parallel and the server is preempted fairly; Python's
 and JavaScript's all run on one thread. That difference is part of what the

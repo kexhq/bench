@@ -43,7 +43,8 @@ backend does not support yet is left out there, and joins once it does.
 1. `benchmarks/<name>/spec.md`: what the program computes, precisely enough
    that every entry does the same work, and what it prints.
 2. One entry per language, each idiomatic and standard-library only (for
-   Gleam, the packages in `tools/gleam/gleam.toml`). Each
+   Gleam, the packages in `tools/gleam/gleam.toml`; for Rust, the crates in
+   `tools/rust/Cargo.toml`). Each
    measures its own kernel after one untimed warmup run and prints
    `bench kernel_ns=<n>` as its last line.
 3. `expected.txt`: the output every entry must print, from a real run.

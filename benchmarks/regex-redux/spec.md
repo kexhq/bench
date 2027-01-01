@@ -2,9 +2,9 @@
 
 Counts matches of nine patterns in a generated DNA-like sequence, then
 replaces every match of a tenth: a test of each runtime's built-in regular
-expressions (OTP's `re` on the BEAM, Ruby's Onigmo, Python's `re`,
-JavaScript's engine, the C library's `regex.h`). Rust and Haskell ship none,
-so they have no entry. The patterns are the Benchmarks Game's regex-redux
+expressions, or the usual library where there is none (OTP's `re` on the BEAM, Ruby's Onigmo, Python's `re`,
+JavaScript's engine, PCRE2 with its JIT in C, the `regex` crate in Rust).
+Haskell ships none, so it has no entry. The patterns are the Benchmarks Game's regex-redux
 variants.
 
 ## Input

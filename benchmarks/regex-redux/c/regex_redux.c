@@ -1,6 +1,7 @@
-// The Benchmarks Game's regex-redux variants, on the C library's own regular
-// expressions (POSIX regex.h).
-#include <regex.h>
+// The Benchmarks Game's regex-redux variants, on PCRE2 with its JIT: what C
+// programs use where the speed of regular expressions matters.
+#define PCRE2_CODE_UNIT_WIDTH 8
+#include <pcre2.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -33,53 +34,66 @@ static char *sequence(size_t count) {
     return letters;
 }
 
-static regex_t compile(const char *source) {
-    regex_t pattern;
-    if (regcomp(&pattern, source, REG_EXTENDED) != 0) {
+struct pattern {
+    pcre2_code *code;
+    pcre2_match_data *match;
+};
+
+static struct pattern compile(const char *source) {
+    int error;
+    PCRE2_SIZE at;
+    struct pattern pattern;
+    pattern.code = pcre2_compile((PCRE2_SPTR)source, PCRE2_ZERO_TERMINATED, 0, &error, &at, NULL);
+    if (!pattern.code) {
         fprintf(stderr, "cannot compile %s\n", source);
         exit(1);
     }
+    // Where there is no JIT, matching falls back to the interpreter.
+    pcre2_jit_compile(pattern.code, PCRE2_JIT_COMPLETE);
+    pattern.match = pcre2_match_data_create_from_pattern(pattern.code, NULL);
+    if (!pattern.match) abort();
     return pattern;
 }
 
-// The next match in text[from, length). REG_STARTEND, which glibc and the
-// BSDs have, saves measuring the rest of the text for every match.
-static int next_match(const regex_t *pattern, const char *text, size_t from, size_t length,
-                      regmatch_t *match) {
-    match->rm_so = (regoff_t)from;
-    match->rm_eo = (regoff_t)length;
-    return regexec(pattern, text, 1, match, REG_STARTEND) == 0;
+static void release(struct pattern *pattern) {
+    pcre2_match_data_free(pattern->match);
+    pcre2_code_free(pattern->code);
+}
+
+// The start and end of the next match from `from` on, or NULL.
+static const PCRE2_SIZE *next_match(struct pattern *pattern, const char *text, size_t from,
+                                    size_t length) {
+    int found = pcre2_match(pattern->code, (PCRE2_SPTR)text, length, from, 0, pattern->match, NULL);
+    return found > 0 ? pcre2_get_ovector_pointer(pattern->match) : NULL;
 }
 
 static long match_count(const char *text, size_t length, const char *source) {
-    regex_t pattern = compile(source);
-    regmatch_t match;
+    struct pattern pattern = compile(source);
+    const PCRE2_SIZE *match;
     long count = 0;
-    for (size_t at = 0; next_match(&pattern, text, at, length, &match); at = (size_t)match.rm_eo) {
-        count++;
-    }
-    regfree(&pattern);
+    for (size_t at = 0; (match = next_match(&pattern, text, at, length)); at = match[1]) count++;
+    release(&pattern);
     return count;
 }
 
 // `text` with every match of `source` replaced; the caller frees it.
 static char *replace_all(const char *text, size_t length, const char *source,
                          const char *replacement) {
-    regex_t pattern = compile(source);
-    regmatch_t match;
+    struct pattern pattern = compile(source);
+    const PCRE2_SIZE *match;
     size_t inserted = strlen(replacement), used = 0, at = 0;
     // No match here is shorter than its replacement.
     char *result = malloc(length + 1);
     if (!result) abort();
-    while (next_match(&pattern, text, at, length, &match)) {
-        size_t before = (size_t)match.rm_so - at;
+    while ((match = next_match(&pattern, text, at, length))) {
+        size_t before = match[0] - at;
         memcpy(result + used, text + at, before);
         memcpy(result + used + before, replacement, inserted);
         used += before + inserted;
-        at = (size_t)match.rm_eo;
+        at = match[1];
     }
     memcpy(result + used, text + at, length - at + 1);
-    regfree(&pattern);
+    release(&pattern);
     return result;
 }
 

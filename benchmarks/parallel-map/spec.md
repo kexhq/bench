@@ -15,10 +15,11 @@ integer speed times how well they use the cores.
 | Ruby | a `Ractor` per part |
 | Python | a `ProcessPoolExecutor` |
 | Node, Bun | a pool of workers (`worker_threads`, `Worker`), one per core |
+| Rust | a scoped thread per part |
 
 A pool whose workers are costly to start (Python's, Node's and Bun's) is
 started before the kernel and reused, as a program that keeps one would.
-BEAM processes and Ractors are started inside it.
+BEAM processes, Ractors and Rust's threads are started inside it.
 
 The ratios depend on how many cores the session's machine has, which its
 result file records.

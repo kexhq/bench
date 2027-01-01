@@ -4,7 +4,8 @@ The first `count` digits of pi, from Gibbons' unbounded spigot: a test of
 arbitrary-precision integer arithmetic on numbers that grow to thousands of
 digits. Every language uses the integers it ships with (BEAM integers,
 Ruby's `Integer`, Python's `int`, JavaScript's `BigInt`, Haskell's `Integer`)
-and no library. C and Rust ship none, so they have no entry.
+and no library, except Rust, which ships none and uses the `num-bigint` crate.
+C ships none either, so it has no entry.
 
 ## Input
 

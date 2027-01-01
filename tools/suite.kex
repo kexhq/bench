@@ -119,6 +119,27 @@ let source(benchmark: Benchmark, language: Language) -> String do
   end
 end
 
+# The benchmarks whose Rust entry uses crates, as Rust's standard library has
+# no JSON, large integers or regular expressions. Cargo builds these.
+let CRATE_BENCHMARKS = ["json-roundtrip", "pidigits", "regex-redux"]
+
+let rustBuild(benchmark: Benchmark, file: String, directory: String) -> Command do
+  CRATE_BENCHMARKS.contains?(benchmark.name)
+    then Command { program: "bash", args: ["tools/build-rust.sh", file, directory] }
+    else Command { program: "rustc",
+                   args: ["--edition", "2021", "-C", "opt-level=3", "-o", executable(benchmark, directory), file] }
+end
+
+# regex-redux's C entry uses PCRE2, which pkg-config finds.
+let cBuild(benchmark: Benchmark, compiler: String, file: String, directory: String) -> Command do
+  let program = executable(benchmark, directory)
+  let args = ["-O2", "-ffp-contract=off", "-o", program, file, "-lm"]
+  return Command { program: compiler, args: args } if benchmark.name != "regex-redux"
+
+  let script = `flags=$(pkg-config --cflags --libs libpcre2-8) && exec "$0" "$@" $flags`
+  Command { program: "bash", args: ["-c", script, compiler, ...args] }
+end
+
 # The file holding the output a run must print.
 let expectedOutput(benchmark: Benchmark) -> String = "${benchmark.directory}/expected.txt"
 
@@ -139,10 +160,8 @@ let buildCommand(benchmark: Benchmark, language: Language, directory: String) ->
     # As each language's users build for speed. `-ffp-contract=off`: the
     # specs fix every float expression as written, which a fused
     # multiply-add would change; Rust and GHC never fuse.
-    C(compiler)      => Just(Command { program: compiler,
-                                       args: ["-O2", "-ffp-contract=off", "-o", executable(benchmark, directory), file, "-lm"] })
-    Rust             => Just(Command { program: "rustc",
-                                       args: ["--edition", "2021", "-C", "opt-level=3", "-o", executable(benchmark, directory), file] })
+    C(compiler)      => Just(cBuild(benchmark, compiler, file, directory))
+    Rust             => Just(rustBuild(benchmark, file, directory))
     Haskell          => Just(Command { program: "ghc",
                                        args: ["-O2", "-outputdir", directory, "-o", executable(benchmark, directory), file] })
     _                => None

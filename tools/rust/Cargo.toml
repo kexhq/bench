@@ -1,0 +1,17 @@
+[package]
+name = "bench"
+version = "1.0.0"
+edition = "2021"
+publish = false
+
+# What Rust programs use where the standard library has nothing: see "Entry
+# rules" in docs/design.md. Cargo.lock pins their versions.
+[dependencies]
+num-bigint = "0.5.1"
+regex = "1.13.2"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.158"
+
+# Each entry uses only some of them.
+[lints.cargo]
+unused_dependencies = "allow"
