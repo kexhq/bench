@@ -41,6 +41,14 @@ record CompileRun do
   nanos          : Integer
 end
 
+# A build of Kex and its time over another implementation's; `than` names
+# that one where the row does not say it.
+record Against do
+  kex   : String
+  ratio : Stats.Estimate
+  than  : String = ""
+end
+
 # How one implementation did in one session.
 record Row do
   implementation : String
@@ -48,7 +56,7 @@ record Row do
   processMs      : Float?
   memoryMb       : Float?
   vsErlang       : Stats.Estimate?
-  vsKex          : Stats.Estimate?   # kex@head's time over this one's
+  vsKex          : Against?          # Kex's time over this one's
 end
 
 # What a session says about one benchmark.
@@ -233,10 +241,30 @@ let pairedTotals(a: Map<Integer, Integer>, b: Map<Integer, Integer>) -> [Float] 
   end
 end
 
+# Kex against `implementation`: whichever backend is fastest on `benchmark`,
+# for another language. Another build of Kex is itself compared with kex@head.
+let fastestKex(loaded: Loaded, benchmark: String, implementation: String) -> Against? do
+  return None if implementation == KEX
+  let runs = runsOf(loaded, benchmark, implementation)
+  if implementation.startsWith?("kex")
+    return Stats.estimate(paired(runs, runsOf(loaded, benchmark, KEX))).map do |ratio|
+      Against { kex: implementation, ratio: ratio, than: " than ${label(KEX)}" }
+    end
+  end
+  let candidates = [KEX, ...BACKENDS.map { |(n, _)| n }]
+  let compared = candidates.reduce([]) do |all, kex|
+    match Stats.estimate(paired(runsOf(loaded, benchmark, kex), runs)) do
+      Just(ratio) => [...all, Against { kex: kex, ratio: ratio }]
+      None        => all
+    end
+  end
+
+  compared.sortBy { |a| a.ratio.value }.first
+end
+
 let row(loaded: Loaded, benchmark: String, implementation: String) -> Row do
   let runs = runsOf(loaded, benchmark, implementation)
   let baseline = runsOf(loaded, benchmark, BASELINE)
-  let kex = runsOf(loaded, benchmark, KEX)
 
   Row {
     implementation: implementation,
@@ -244,7 +272,7 @@ let row(loaded: Loaded, benchmark: String, implementation: String) -> Row do
     processMs: Stats.median(runs.map { |r| r.processNs / 1000000.0 }),
     memoryMb: Stats.median(runs.filter { |r| r.rssKb.set? }.map { |r| r.rssKb.or(0) / 1024.0 }),
     vsErlang: implementation == BASELINE then None else Stats.estimate(paired(runs, baseline)),
-    vsKex: implementation == KEX then None else Stats.estimate(paired(kex, runs))
+    vsKex: fastestKex(loaded, benchmark, implementation)
   }
 end
 
@@ -288,13 +316,15 @@ let interval(estimate: Stats.Estimate, unit: String) -> String do
   "${fixed(estimate.value)}${unit} <span class=\"ci\">${fixed(estimate.low)}–${fixed(estimate.high)}</span>"
 end
 
-# How kex@head compares with another implementation, from the paired ratio of
+# How Kex compares with another implementation, from the paired ratio of
 # their times: better or worse only when the whole interval says so.
-let versus(estimate: Stats.Estimate) -> (String, Chart.Tone) do
+let versus(against: Against) -> (String, Chart.Tone) do
+  let name = label(against.kex)
+  let ratio = against.ratio
   let factor(f: Float) -> String = f < 1.1 then "${percent(f - 1.0)}%" else "${fixed(f)}×"
-  return ("▲ kex-beam ${factor(1.0 / estimate.value)} faster", Chart.Better) if estimate.high < 1.0
-  return ("▼ kex-beam ${factor(estimate.value)} slower", Chart.Worse) if estimate.low > 1.0
-  ("≈ no clear difference", Chart.Plain)
+  return ("▲ ${name} ${factor(1.0 / ratio.value)} faster${against.than}", Chart.Better) if ratio.high < 1.0
+  return ("▼ ${name} ${factor(ratio.value)} slower${against.than}", Chart.Worse) if ratio.low > 1.0
+  ("≈ ${name}: no clear difference${against.than.empty? then "" else " from ${label(KEX)}"}", Chart.Plain)
 end
 
 let toned(note: (String, Chart.Tone)) -> String do
@@ -455,7 +485,7 @@ let table(session: Session, benchmark: String) -> String do
 
   let measured = timeName(benchmark).capitalize
 
-  "<div class=\"table-scroll\"><table><thead><tr><th scope=\"col\">Implementation</th><th scope=\"col\">${measured} (95% interval)</th><th scope=\"col\">× Erlang</th><th scope=\"col\">kex-beam against it</th><th scope=\"col\">Process time</th><th scope=\"col\">Peak memory</th></tr></thead><tbody>${rows.join("")}</tbody></table></div>"
+  "<div class=\"table-scroll\"><table><thead><tr><th scope=\"col\">Implementation</th><th scope=\"col\">${measured} (95% interval)</th><th scope=\"col\">× Erlang</th><th scope=\"col\">Fastest Kex against it</th><th scope=\"col\">Process time</th><th scope=\"col\">Peak memory</th></tr></thead><tbody>${rows.join("")}</tbody></table></div>"
 end
 
 let regressions(sessions: [Session]) -> String do
