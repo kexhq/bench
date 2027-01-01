@@ -140,6 +140,9 @@ thead th { font-weight: 600; color: var(--ink); background: var(--bg-subtle); bo
 tbody th { font-family: var(--font-mono); font-weight: 500; font-size: 0.85rem; }
 tbody tr:nth-child(even) > :is(td, th) { background: color-mix(in srgb, var(--bg-subtle) 45%, transparent); }
 .ci { color: var(--faint); font-size: 0.8rem; margin-left: 0.3rem; }
+/* The row under the pointer, to follow it across a wide table. */
+tbody tr:hover > :is(td, th) { background: var(--accent-soft); }
+tbody tr:hover .ci { color: var(--muted); }
 
 .flags { padding-left: 1.2rem; }
 .flags li { margin: 0.3rem 0; }
