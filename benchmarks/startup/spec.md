@@ -13,8 +13,9 @@ One argument, a name. The suite's value is in `tools/suite.kex`.
 
 Print `hello <name>`, then `bench kernel_ns=0`, and exit. Each language
 starts the way its users start a program: the BEAM languages with their
-modules compiled ahead (`erl` for Kex, Erlang and Gleam, `elixir` for Elixir), the
-others from source with their usual command.
+modules compiled ahead (`erl` for Kex, Erlang and Gleam, `elixir` for Elixir),
+C, Rust and Haskell as executables, the others from source with their usual
+command.
 
 ## Expected output
 

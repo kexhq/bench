@@ -31,7 +31,8 @@ compiled to anything else first.
 A function is a list of parameter names and a body. Functions are in a map
 from name to function, and an environment is a map from name to integer,
 both the language's standard map with string keys. Looking a name up happens
-each time it is evaluated: no resolving names to positions first.
+each time it is evaluated: no resolving names to positions first. C has no
+standard map: its entry searches small arrays of names and values.
 
 ## Programs
 
