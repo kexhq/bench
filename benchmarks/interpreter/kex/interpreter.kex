@@ -62,13 +62,13 @@ let program -> Program = {
 let kernel(program: Program, n: Integer) -> [Integer] do
   let fib = evaluate(Call("fib", [Number(n)]), {}, program)
   let divisors = (1..1000 * n).reduce(0) do |sum, i|
-    sum + evaluate(Call("gcd", [Number(i), Number(360360)]), {}, program)
+    sum + evaluate(Call("gcd", [Number(i), Number(360_360)]), {}, program)
   end
   [fib, divisors]
 end
 
 main(args) do
-  let n = args.first.into { |a| a.to(Integer) }.or(26)
+  let n = args.first.to(Integer).or(26)
   let functions = program
   kernel(functions, n)
   let started = Time.monotonicNanos()

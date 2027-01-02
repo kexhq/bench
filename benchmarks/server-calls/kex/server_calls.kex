@@ -32,7 +32,7 @@ foul kernel(calls: Integer) -> [Integer] do
 end
 
 main(args) do
-  let calls = args.first.into { |a| a.to(Integer) }.or(4000)
+  let calls = args.first.to(Integer).or(4000)
   kernel(calls)
   let started = Time.monotonicNanos()
   let results = kernel(calls)

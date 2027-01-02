@@ -17,7 +17,7 @@ end
 let kernel(count: Integer) -> [Integer] = spigot(count, 0, 0, 1, 1, [])
 
 main(args) do
-  let count = args.first.into { |a| a.to(Integer) }.or(5000)
+  let count = args.first.to(Integer).or(5000)
   kernel(count)
   let started = Time.monotonicNanos()
   let digits = kernel(count)

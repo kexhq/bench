@@ -249,9 +249,9 @@ foul describeMachine -> Machine do
     then FS.File.read("/proc/meminfo").or("").lines
       .find { |line| line.startsWith?("MemTotal:") }
       .into { |line| line.split(" ").filter { |part| !part.empty? }.at(1) }
-      .into { |kb| kb.to(Integer) }
+      .to(Integer)
       .map { |kb| kb / 1024 }
-    else output(Command { program: "sysctl", args: ["-n", "hw.memsize"] }).to(Integer).map { |b| b / 1048576 }
+    else output(Command { program: "sysctl", args: ["-n", "hw.memsize"] }).to(Integer).map { |b| b / 1_048_576 }
   let kernel = output(Command { program: "uname", args: ["-sr"] })
 
   Machine { id: env("BENCH_MACHINE", "local"), cpu: cpu, cores: cores, memoryMb: memoryMb, kernel: kernel }
@@ -275,7 +275,7 @@ main do
   let resultsDirectory = env("BENCH_RESULTS", "results")
   let rounds = env("BENCH_ROUNDS", "15").to(Integer).or(15)
   let compileRounds = env("BENCH_COMPILE_ROUNDS", "5").to(Integer).or(5)
-  let seed = optionalEnv("BENCH_SEED").into { |s| s.to(Integer) }.or(Time.monotonicNanos() % 1000000007)
+  let seed = optionalEnv("BENCH_SEED").to(Integer).or(Time.monotonicNanos() % 1_000_000_007)
   let only = optionalEnv("BENCH_ONLY").map { |names| names.split(",").map(&.trim) }
   let chosen = Suite.benchmarks.filter { |b| only.map { |names| names.contains?(b.name) }.or(true) }
   let measureMemory = gnuTime?

@@ -12,20 +12,20 @@ let document(count: Integer) -> [Item] do
       id: i,
       name: "item-${i}",
       tags: ["t${i % 7}", "u${i % 11}"],
-      active: i % 3 == 0,
-      price: (i * 37) % 10000
+      active: i.dividesBy?(3),
+      price: (i * 37) % 10_000
     }
   end
 end
 
 let weigh(row: JSON.Value) -> Integer do
   let fields = JSON.fields(row).or({})
-  let number = { |key| fields.get(key).into { |v| v.to(Integer) }.or(0) }
+  let number = { |key| fields.get(key).to(Integer).or(0) }
   # `.to(Bool)` would read better, but answers None on a parsed boolean
   # (kexhq/kex#1097).
   let active = fields.get("active").or(false) == true
   let tags = fields.get("tags").into { |v| JSON.items(v) }.or([])
-  let name = fields.get("name").into { |v| v.to(String) }.or("")
+  let name = fields.get("name").to(String).or("")
 
   number("id") + number("price") + (active then 1 else 0) + tags.count + name.count
 end
@@ -39,7 +39,7 @@ let kernel(items: [Item]) -> [Integer] do
 end
 
 main(args) do
-  let count = args.first.into { |a| a.to(Integer) }.or(50000)
+  let count = args.first.to(Integer).or(50_000)
   let items = document(count)
   kernel(items)
   let started = Time.monotonicNanos()

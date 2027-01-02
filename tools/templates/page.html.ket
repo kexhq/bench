@@ -1,0 +1,121 @@
+---
+params: [sessions: [Session], latest: Session?]
+---
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title><%= TITLE %></title>
+    <meta name="description" content="<%= DESCRIPTION %>">
+    <link rel="canonical" href="<%= CANONICAL %>">
+    <link rel="icon" type="image/png" href="icon.png">
+    <link rel="apple-touch-icon" href="icon.png">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="kex.run">
+    <meta property="og:title" content="<%= TITLE %>">
+    <meta property="og:description" content="<%= DESCRIPTION %>">
+    <meta property="og:url" content="<%= CANONICAL %>">
+    <meta property="og:image" content="https://www.kex.run/og.png">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="<%= TITLE %>">
+    <meta name="twitter:description" content="<%= DESCRIPTION %>">
+    <meta name="twitter:image" content="https://www.kex.run/og.png">
+    <meta name="theme-color" content="#fcf5e2">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300..700&family=Plus+Jakarta+Sans:wght@400..700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+  </head>
+  <body>
+    <header class="top">
+      <div class="wrap top-inner">
+        <a class="brand" href="https://kex.run">kex</a>
+        <span class="brand-sub">bench</span>
+        <span class="spacer"></span>
+        <nav class="top-links" aria-label="Links">
+          <a href="#top">↑ Top</a>
+          <a href="https://kex.run">kex.run</a>
+          <a href="https://docs.kex.run">Docs</a>
+          <a href="https://github.com/kexhq/bench">GitHub</a>
+        </nav>
+      </div>
+    </header>
+    <main class="wrap">
+      <div class="hero">
+        <h1>How fast is Kex?</h1>
+        <p class="lede">
+          Kex against Erlang, Elixir, Gleam, Ruby, Python, Node and Bun on the same programs,
+          measured every day on the same machine in the same session. C, Rust and Haskell, where a
+          benchmark has their entry, show what native code reaches. <strong>kex-beam</strong> is Kex
+          on the BEAM, its default; <strong>kex-js</strong> (on Node) and
+          <strong>kex-native</strong> are the same programs on Kex's experimental backends, shown
+          for the benchmarks they can run so far.
+        </p>
+        <div class="facts">
+          <%== latest.map { |s| factsHtml(s) }.or("<p>No sessions yet.</p>") %>
+        </div>
+      </div>
+      <%== contentsHtml(OVERVIEW, Suite.benchmarks) %>
+      <section id="regressions">
+        <%== heading("regressions", "Changes in Kex") %>
+        <p>
+          Each day, today's Kex and the previous day's run interleaved on the same machine. A change
+          is shown when its whole 95% interval lies beyond <%= percent(THRESHOLD) %>%.
+        </p>
+        <%== regressions(sessions) %>
+      </section>
+      <section id="compile">
+        <%== heading("compile", "Compile time") %>
+        <p>
+          How long kex-beam takes to compile every Kex entry in the suite, with its cache off, so
+          each compile does all its work. Each session compiles the suite several times, in shuffled
+          rounds alternating with the previous day's kex.
+        </p>
+        <%== timeChart(sessions, &.compileSeconds, "s",
+               "Seconds for kex-beam to compile every Kex entry, lower is faster",
+               "No session has timed compiling yet.") %>
+        <%== prevChart(sessions, &.compileVsPrev,
+               "Compiling with kex-beam against the previous day's kex, above 1 is slower",
+               "No session has compiled with the previous day's kex yet.") %>
+      </section>
+      <section id="eval">
+        <%== heading("eval", "One line with -e") %>
+        <p>
+          How long each language takes to run one line given on its command line
+          (<code>kex -e</code>, <code>erl -eval</code>, <code>elixir -e</code>,
+          <code>ruby -e</code>, <code>python3 -c</code>, <code>node -e</code>, <code>bun -e</code>, <code>ghc -e</code>),
+          from starting to its exit: what a quick check costs. Each session runs it several times,
+          in shuffled rounds, each round a line no round ran before, so no cache answers it.
+        </p>
+        <%== latest.map(~evalTable).or("") %>
+        <%== timeChart(sessions, &.evalMs, "ms",
+               "Milliseconds for kex-beam to run one line with kex -e, lower is faster",
+               "No session has timed kex -e yet.") %>
+        <%== prevChart(sessions, &.evalVsPrev,
+               "kex -e with kex-beam against the previous day's kex, above 1 is slower",
+               "No session has timed kex -e with the previous day's kex yet.") %>
+      </section>
+      <% Suite.benchmarks.map do |benchmark| %>
+        <%== benchmarkHtml(benchmark, sessions, latest) %>
+      <% end %>
+    </main>
+    <footer class="foot">
+      <div class="wrap foot-inner">
+        <p class="foot-heading">How to read this</p>
+        <p>
+          Kernel time is what each program measures around its own work, after a warmup run; process
+          time includes starting the runtime. Every ratio compares runs made in the same round,
+          seconds apart.
+          <a href="https://github.com/kexhq/bench/blob/main/docs/design.md">How it is measured</a> ·
+          <a href="https://github.com/kexhq/bench/tree/main/results">raw results</a>
+        </p>
+        <p>
+          Kex is a typed functional language for the BEAM: <a href="https://kex.run">kex.run</a> ·
+          <a href="https://docs.kex.run">docs</a> ·
+          <a href="https://github.com/kexhq/kex">source</a>
+        </p>
+      </div>
+    </footer>
+  </body>
+</html>

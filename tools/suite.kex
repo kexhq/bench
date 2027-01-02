@@ -180,7 +180,7 @@ end
 # on 64-bit): 16M, which held pipeline's whole 5M-element list, made every
 # collection of a kernel that allocates as it computes slower on the runners
 # (nbody 2.3x, pidigits 1.6x for the same Kex build), for no gain overall.
-let MAIN_HEAP_WORDS = 1000000
+let MAIN_HEAP_WORDS = 1_000_000
 
 # What sets that heap first, in Erlang, then in Elixir.
 let erlMainHeap(benchmark: Benchmark) -> String do

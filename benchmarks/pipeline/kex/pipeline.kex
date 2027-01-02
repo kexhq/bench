@@ -1,15 +1,15 @@
 # A chain of collection operations over a list, as Kex code is written.
 let kernel(numbers: [Integer]) -> Integer do
   numbers
-    .filter { |i| i % 3 != 0 }
-    .map { |i| (i * i) % 1000003 }
+    .filter { |i| !i.dividesBy?(3) }
+    .map { |i| (i * i) % 1_000_003 }
     .filter(&.even?)
     .map { |x| x / 2 }
     .sum
 end
 
 main(args) do
-  let count = args.first.into { |a| a.to(Integer) }.or(5000000)
+  let count = args.first.to(Integer).or(5_000_000)
   let numbers = (1..count).items
   kernel(numbers)
   let started = Time.monotonicNanos()

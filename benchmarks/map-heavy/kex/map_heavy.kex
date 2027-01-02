@@ -12,7 +12,7 @@ let kernel(count: Integer) -> [Integer] do
 end
 
 main(args) do
-  let count = args.first.into { |a| a.to(Integer) }.or(200000)
+  let count = args.first.to(Integer).or(200_000)
   kernel(count)
   let started = Time.monotonicNanos()
   let results = kernel(count)

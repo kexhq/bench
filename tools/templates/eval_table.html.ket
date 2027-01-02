@@ -1,0 +1,21 @@
+---
+params: [times: [(String, Stats.Estimate)]]
+---
+<div class="table-scroll">
+  <table>
+    <thead>
+      <tr>
+        <th scope="col">Implementation</th>
+        <th scope="col">One line with -e (95% interval)</th>
+      </tr>
+    </thead>
+    <tbody>
+      <% times.map do |name, time| %>
+        <tr>
+          <th scope="row"><%= label(name) %></th>
+          <td><%== interval(time, " ms") %></td>
+        </tr>
+      <% end %>
+    </tbody>
+  </table>
+</div>

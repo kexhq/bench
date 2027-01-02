@@ -110,7 +110,7 @@ let kernel(steps: Integer) -> [Integer] do
 end
 
 main(args) do
-  let steps = args.first.into { |a| a.to(Integer) }.or(500000)
+  let steps = args.first.to(Integer).or(500_000)
   kernel(steps)
   let started = Time.monotonicNanos()
   let energies = kernel(steps)

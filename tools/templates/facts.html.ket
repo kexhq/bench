@@ -1,0 +1,27 @@
+---
+params: [session: Session]
+---
+<% let loaded = session.loaded %>
+<p>
+  Latest session: <strong><%= loaded.date %></strong> on <%= loaded.cpu %> (<%= loaded.machine %>),
+  <%= session.spread.map { |s| "control spread ${percent(s)}%" }.or("no control measured") %>,
+  <% if session.reliable? %>
+    <span class="badge">reliable</span>.
+  <% else %>
+    <span class="badge warn">unreliable</span> the machine was too noisy to flag regressions.
+  <% end %>
+  <%= loaded.failures %> failed runs.
+</p>
+<details>
+  <summary>Runtime versions</summary>
+  <div class="table-scroll">
+    <table>
+      <% loaded.versions.entries.sortBy { |name, _| name }.map do |name, version| %>
+        <tr>
+          <th scope="row"><%= label(name) %></th>
+          <td><%= version %></td>
+        </tr>
+      <% end %>
+    </table>
+  </div>
+</details>
