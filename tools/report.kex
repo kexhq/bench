@@ -144,6 +144,8 @@ end
 let failureNote(reason: String) -> String do
   if reason.contains?("stack overflow")
     "stack overflow"
+  elif reason.startsWith?("over the memory limit of ")
+    "needs more than ${reason.drop(25)} of memory"
   elif reason.startsWith?("build failed")
     "did not compile"
   elif reason.startsWith?("wrong output")

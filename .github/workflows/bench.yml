@@ -167,6 +167,9 @@ jobs:
           CC: gcc-${{ env.GCC_VERSION }}
           KEX_CLANG: clang-${{ env.CLANG_VERSION }}
           BENCH_ROUNDS: ${{ inputs.rounds || '15' }}
+          # The runner has 16 GB, and one that runs out is shut down with the
+          # session's results.
+          BENCH_NATIVE_MEMORY_GB: "10"
           BENCH_MACHINE: github-ubuntu-24.04
         run: kex-head/build/kex tools/driver.kex
 

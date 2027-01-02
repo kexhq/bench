@@ -10,6 +10,8 @@
 #   BENCH_ROUNDS                     measured rounds, after one warmup (15)
 #   BENCH_COMPILE_ROUNDS             rounds of compiling the Kex entries (5)
 #   BENCH_SEED                       the shuffle's seed (from the clock)
+#   BENCH_NATIVE_MEMORY_GB           stop a kex-native entry that uses more in
+#                                    the warmup (no limit; needs systemd, sudo)
 #   BENCH_MACHINE                    the machine's id in the results ("local")
 #   BENCH_ONLY                       benchmark names to run, comma-separated
 #   BENCH_WORK                       where builds go ("build")
@@ -142,6 +144,23 @@ foul run(command: Command, measureMemory: Bool) -> Outcome do
     Ok(done) when done.exitCode == 0 => Finished(done.stdout, done.stderr, elapsed, 0)
     Ok(done)                         => Broken("exit ${done.exitCode}: ${done.stderr.trim}")
     Error(why)                       => Broken(why)
+  end
+end
+
+# Runs `command` once, and stops it when it uses more than `gigabytes` of
+# memory. The limit is a control group's, through systemd, as it has to count
+# the memory in use: a kex-native program reserves 64 MB of stack for each of
+# its processes and touches little of it, so `ulimit` would stop one with many
+# processes.
+foul runWithin(gigabytes: Integer, command: Command) -> Outcome do
+  let user = output(Command { program: "id", args: ["-un"] })
+  let scope = ["systemd-run", "--scope", "--quiet", "--uid=${user}",
+               "-p", "MemoryMax=${gigabytes}G", "-p", "MemorySwapMax=0"]
+
+  match run(Command { program: "sudo", args: [...scope, command.program, ...command.args] }, false) do
+    # 128 + SIGKILL: what the kernel stops it with.
+    Broken(why) when why.startsWith?("exit 137") => Broken("over the memory limit of ${gigabytes} GB")
+    outcome                                      => outcome
   end
 end
 
@@ -328,10 +347,13 @@ main do
   # Round 0 is the warmup and is not recorded. In every round, each
   # benchmark's implementations run in a freshly shuffled order. An entry that
   # failed on an experimental backend is not run there again: one it cannot
-  # finish yet would fail in every round.
+  # finish yet would fail in every round. The warmup is also where kex-native
+  # is held to its memory limit, so that the limit costs the measured runs
+  # nothing.
   let groups = [...chosen, Suite.control].map do |benchmark|
     (benchmark, expectedLines(benchmark), runnable.filter { |(b, _)| b.name == benchmark.name }.map { |(_, i)| i })
   end
+  let nativeMemoryLimit = optionalEnv("BENCH_NATIVE_MEMORY_GB").to(Integer)
   var generator = Random.seeded(seed)
   var samples : Map<String, [Sample]> = {}
   (0..rounds).each do |round|
@@ -346,7 +368,10 @@ main do
       order.mapIndexed { |implementation, position| (implementation, position) }.each do |(implementation, position)|
         let directory = directoryFor(work, implementation, benchmark)
         let command = runCommand(benchmark, implementation.language, directory)
-        let outcome = run(command, measureMemory)
+        let outcome = match (round, implementation.language, nativeMemoryLimit) do
+          (0, KexNative(_), Just(gigabytes)) => runWithin(gigabytes, command)
+          _                                  => run(command, measureMemory)
+        end
         let key = "${benchmark.name}\t${implementation.name}"
         match outcome do
           Finished(stdout, stderr, processNs, _) => do
