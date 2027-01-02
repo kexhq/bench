@@ -1,0 +1,35 @@
+---
+params: [rows: [Row], measured: String, faster: Bool]
+---
+<div class="table-scroll">
+  <table>
+    <thead>
+      <tr>
+        <th scope="col">Implementation</th>
+        <th scope="col"><%= measured %> (95% interval)</th>
+        <th scope="col">× Erlang</th>
+        <th scope="col">kex-beam against it</th>
+        <% if faster %>
+          <th scope="col">A faster Kex backend against it</th>
+        <% end %>
+        <th scope="col">Process time</th>
+        <th scope="col">Peak memory</th>
+      </tr>
+    </thead>
+    <tbody>
+      <% rows.map do |r| %>
+        <tr>
+          <th scope="row"><%= label(r.implementation) %></th>
+          <td><%== r.kernelMs.map { |e| interval(e, " ms") }.or("–") %></td>
+          <td><%== r.implementation == BASELINE then "baseline" else r.vsErlang.map { |e| interval(e, "×") }.or("–") %></td>
+          <td><%== r.vsKex.map(~versus).map(~toned).or("–") %></td>
+          <% if faster %>
+            <td><%== r.vsFaster.map(~versus).map(~toned).or("–") %></td>
+          <% end %>
+          <td><%= r.processMs.map { |ms| "${fixed(ms)} ms" }.or("–") %></td>
+          <td><%= r.memoryMb.map { |mb| "${fixed(mb)} MB" }.or("–") %></td>
+        </tr>
+      <% end %>
+    </tbody>
+  </table>
+</div>

@@ -17,8 +17,8 @@ let VARIANTS = [
 # `count` letters of a, c, g and t from the Benchmarks Game's generator.
 let sequence(count: Integer) -> String do
   let (_, letters) = (1..count).reduce((42, [])) do |(seed, found), _|
-    let following = (seed * 3877 + 29573) % 139968
-    (following, ["acgt".at(following * 4 / 139968).or('a') | found])
+    let following = (seed * 3877 + 29_573) % 139_968
+    (following, ["acgt".at(following * 4 / 139_968).or('a') | found])
   end
   letters.reverse.join("")
 end
@@ -41,7 +41,7 @@ let kernel(text: String) -> [String] do
 end
 
 main(args) do
-  let count = args.first.into { |a| a.to(Integer) }.or(500000)
+  let count = args.first.to(Integer).or(500_000)
   let text = sequence(count)
   kernel(text)
   let started = Time.monotonicNanos()

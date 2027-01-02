@@ -1,0 +1,11 @@
+---
+params: [flagged: [(Session, String, Stats.Estimate, String)]]
+---
+<ul class="flags">
+  <% flagged.map do |session, subject, estimate, change| %>
+    <li>
+      <strong><%= session.loaded.date %></strong> <%= subject %>: kex-beam is
+      <strong><%= change %></strong>, <%== interval(estimate, "×") %> of the previous day's
+    </li>
+  <% end %>
+</ul>

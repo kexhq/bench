@@ -42,7 +42,7 @@ let search(perm: [Integer], count: [Integer], r: Integer, n: Integer, index: Int
            checksum: Integer, most: Integer) -> (Integer, Integer) do
   let (filled, at) = refill(count, r)
   let flipped = flips(perm, 0)
-  let sum = checksum + (index % 2 == 0 then flipped else -flipped)
+  let sum = checksum + (index.even? then flipped else -flipped)
 
   match advance(perm, filled, at, n) do
     Just((following, counted, from)) => search(following, counted, from, n, index + 1, sum, most.max(flipped))
@@ -51,11 +51,11 @@ let search(perm: [Integer], count: [Integer], r: Integer, n: Integer, index: Int
 end
 
 let kernel(n: Integer) -> (Integer, Integer) do
-  search((0..n - 1).map { |i| i }, (0..n - 1).map { |_| 0 }, n, n, 0, 0, 0)
+  search((0..n - 1).items, (0..n - 1).map { |_| 0 }, n, n, 0, 0, 0)
 end
 
 main(args) do
-  let n = args.first.into { |a| a.to(Integer) }.or(10)
+  let n = args.first.to(Integer).or(10)
   kernel(n)
   let started = Time.monotonicNanos()
   let (checksum, most) = kernel(n)

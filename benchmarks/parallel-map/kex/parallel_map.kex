@@ -8,7 +8,7 @@ end
 
 let prime?(n: Integer) -> Bool do
   return n == 2 if n < 3
-  n % 2 != 0 && indivisible?(n, 3)
+  n.odd? && indivisible?(n, 3)
 end
 
 # How many primes there are from `from` up to `to`, and their sum.
@@ -26,7 +26,7 @@ foul kernel(limit: Integer) -> [Integer] do
 end
 
 main(args) do
-  let limit = args.first.into { |a| a.to(Integer) }.or(2000000)
+  let limit = args.first.to(Integer).or(2_000_000)
   kernel(limit)
   let started = Time.monotonicNanos()
   let results = kernel(limit)

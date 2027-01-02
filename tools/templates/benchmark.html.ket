@@ -1,0 +1,15 @@
+---
+params: [benchmark: Suite.Benchmark, sessions: [Session], latest: Session?]
+---
+<section id="<%= benchmark.name %>">
+  <%== heading(benchmark.name, benchmark.name) %>
+  <p class="links">
+    <a href="https://github.com/kexhq/bench/blob/main/<%= benchmark.directory %>/spec.md">What it does</a> ·
+    <a href="https://github.com/kexhq/bench/tree/main/<%= benchmark.directory %>">the source of every entry</a>
+  </p>
+  <%== languageChart(sessions, benchmark.name) %>
+  <%== backendChart(sessions, benchmark.name) %>
+  <%== latest.map { |s| missingBackends(s, benchmark.name) }.or("") %>
+  <%== latest.map { |s| table(s, benchmark.name) }.or("") %>
+  <%== prevChart(sessions, benchmark.name) %>
+</section>

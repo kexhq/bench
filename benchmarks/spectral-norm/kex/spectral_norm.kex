@@ -30,7 +30,7 @@ let kernel(n: Integer) -> Float do
 end
 
 main(args) do
-  let n = args.first.into { |a| a.to(Integer) }.or(1000)
+  let n = args.first.to(Integer).or(1000)
   kernel(n)
   let started = Time.monotonicNanos()
   let norm = kernel(n)

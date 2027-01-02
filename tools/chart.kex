@@ -83,7 +83,7 @@ end
 let axisLabel(value: Float, chart: Chart, bounds: (Float, Float)) -> String do
   return readable(value) if chart.logScale?
   let (low, high) = bounds
-  let step = ((high - low) / 4.0).max(0.000001)
+  let step = ((high - low) / 4.0).max(0.000_001)
   let needed = Math.ceil(0.0 - Math.log10(step)).to(Integer).or(0)
   fixed(value, needed.max(readable(value).split(".").at(1).map(&.count).or(0)).min(4))
 end
@@ -109,14 +109,14 @@ let domain(chart: Chart) -> (Float, Float) do
 end
 
 let scaled(value: Float, chart: Chart) -> Float do
-  chart.logScale? then Math.log10(value.max(0.000001)) else value
+  chart.logScale? then Math.log10(value.max(0.000_001)) else value
 end
 
 let yPixel(value: Float, chart: Chart, bounds: (Float, Float)) -> Float do
   let (low, high) = bounds
   let from = scaled(low, chart)
   let to = scaled(high, chart)
-  let fraction = (scaled(value, chart) - from) / (to - from).max(0.000001)
+  let fraction = (scaled(value, chart) - from) / (to - from).max(0.000_001)
 
   TOP + (1.0 - fraction) * (HEIGHT - TOP - BOTTOM)
 end
@@ -143,8 +143,8 @@ end
 let grid(chart: Chart, bounds: (Float, Float)) -> String do
   ticks(chart, bounds).map do |value|
     let y = fixed(yPixel(value, chart, bounds), 1)
-    let line = "<line class=\"grid\" x1=\"${LEFT}\" x2=\"${WIDTH - RIGHT}\" y1=\"${y}\" y2=\"${y}\"/>"
-    let label = "<text class=\"axis\" x=\"${LEFT - 8}\" y=\"${y}\" text-anchor=\"end\" dominant-baseline=\"middle\">${axisLabel(value, chart, bounds)}${chart.unit}</text>"
+    let line = $`<line class="grid" x1="${LEFT}" x2="${WIDTH - RIGHT}" y1="${y}" y2="${y}"/>`
+    let label = $`<text class="axis" x="${LEFT - 8}" y="${y}" text-anchor="end" dominant-baseline="middle">${axisLabel(value, chart, bounds)}${chart.unit}</text>`
     line + label
   end.join("")
 end
@@ -153,9 +153,9 @@ let referenceLine(chart: Chart, bounds: (Float, Float)) -> String do
   match chart.reference do
     Just(value) => do
       let y = yPixel(value, chart, bounds)
-      let line = "<line class=\"reference\" x1=\"${LEFT}\" x2=\"${WIDTH - RIGHT}\" y1=\"${fixed(y, 1)}\" y2=\"${fixed(y, 1)}\"/>"
+      let line = $`<line class="reference" x1="${LEFT}" x2="${WIDTH - RIGHT}" y1="${fixed(y, 1)}" y2="${fixed(y, 1)}"/>`
       return line if chart.referenceLabel.empty?
-      let label = "<text class=\"reference-label\" x=\"${LEFT + 6}\" y=\"${fixed(y - 5.0, 1)}\">${escape(chart.referenceLabel)}</text>"
+      let label = $`<text class="reference-label" x="${LEFT + 6}" y="${fixed(y - 5.0, 1)}">${escape(chart.referenceLabel)}</text>`
 
       line + label
     end
@@ -169,8 +169,8 @@ let xLabels(chart: Chart) -> String do
   let count = chart.labels.count
   let step = (count / 8).max(1)
   chart.labels.mapIndexed { |label, i| (label, i) }
-    .filter { |(_, i)| i % step == 0 || i == count - 1 }
-    .map { |(label, i)| "<text class=\"axis\" x=\"${fixed(xPixel(i, chart), 1)}\" y=\"${HEIGHT - BOTTOM + 18}\" text-anchor=\"middle\">${escape(label)}</text>" }
+    .filter { |(_, i)| i.dividesBy?(step) || i == count - 1 }
+    .map { |(label, i)| $`<text class="axis" x="${fixed(xPixel(i, chart), 1)}" y="${HEIGHT - BOTTOM + 18}" text-anchor="middle">${escape(label)}</text>` }
     .join("")
 end
 
@@ -188,20 +188,20 @@ let band(series: Series, chart: Chart, bounds: (Float, Float)) -> String do
   let lower = spanned.reverse.map { |p| "${fixed(xPixel(p.x, chart), 1)},${fixed(yPixel(p.low.or(p.y), chart, bounds), 1)}" }
   let whiskers = spanned.map do |p|
     let x = fixed(xPixel(p.x, chart), 1)
-    "<line class=\"whisker series-${series.hue}\" x1=\"${x}\" x2=\"${x}\" y1=\"${fixed(yPixel(p.low.or(p.y), chart, bounds), 1)}\" y2=\"${fixed(yPixel(p.high.or(p.y), chart, bounds), 1)}\"/>"
+    $`<line class="whisker series-${series.hue}" x1="${x}" x2="${x}" y1="${fixed(yPixel(p.low.or(p.y), chart, bounds), 1)}" y2="${fixed(yPixel(p.high.or(p.y), chart, bounds), 1)}"/>`
   end
 
-  "<polygon class=\"band series-${series.hue}\" points=\"${[...upper, ...lower].join(" ")}\"/>" + whiskers.join("")
+  $`<polygon class="band series-${series.hue}" points="${[...upper, ...lower].join(" ")}"/>` + whiskers.join("")
 end
 
 let line(series: Series, chart: Chart, bounds: (Float, Float)) -> String do
   let drawn = series.points.count > 1
-    then "<path class=\"line series-${series.hue}\" d=\"${path(series.points, chart, bounds)}\"/>"
+    then $`<path class="line series-${series.hue}" d="${path(series.points, chart, bounds)}"/>`
     else ""
   let marks = series.points.map do |p|
     let x = fixed(xPixel(p.x, chart), 1)
     let y = fixed(yPixel(p.y, chart, bounds), 1)
-    "<circle class=\"mark series-${series.hue}\" cx=\"${x}\" cy=\"${y}\" r=\"4\"/>"
+    $`<circle class="mark series-${series.hue}" cx="${x}" cy="${y}" r="4"/>`
   end
 
   band(series, chart, bounds) + drawn + marks.join("")
@@ -220,17 +220,17 @@ let endLabels(chart: Chart, bounds: (Float, Float)) -> String do
 
   placed.map do |(s, y)|
     let x = WIDTH - RIGHT + 10
-    "<line class=\"swatch series-${s.hue}\" x1=\"${x}\" x2=\"${x + 10}\" y1=\"${fixed(y, 1)}\" y2=\"${fixed(y, 1)}\"/><text class=\"label\" x=\"${x + 14}\" y=\"${fixed(y, 1)}\" dominant-baseline=\"middle\">${escape(s.name)}</text>"
+    $`<line class="swatch series-${s.hue}" x1="${x}" x2="${x + 10}" y1="${fixed(y, 1)}" y2="${fixed(y, 1)}"/><text class="label" x="${x + 14}" y="${fixed(y, 1)}" dominant-baseline="middle">${escape(s.name)}</text>`
   end.join("")
 end
 
 let legend(chart: Chart) -> String do
   return "" if chart.series.count < 2
   let items = chart.series.map do |s|
-    "<li><span class=\"key series-${s.hue}\"></span>${escape(s.name)}</li>"
+    $`<li><span class="key series-${s.hue}"></span>${escape(s.name)}</li>`
   end
 
-  "<ul class=\"legend\">${items.join("")}</ul>"
+  $`<ul class="legend">${items.join("")}</ul>`
 end
 
 # Approximate text widths, for sizing the hover card: monospace digits are
@@ -256,11 +256,11 @@ let card(chart: Chart, index: Integer, at: Float, rows: [(Series, Point)]) -> St
   let valueX = 30.0 + names + 14.0 + values
   let lines = rows.mapIndexed do |(s, p), i|
     let y = 40 + i * ROW
-    let detail = p.detail.empty? then "" else "<text class=\"tip-detail${toneClass(p.tone)}\" x=\"${fixed(valueX + 12.0, 1)}\" y=\"${y}\">${escape(p.detail)}</text>"
-    "<line class=\"swatch series-${s.hue}\" x1=\"12\" x2=\"22\" y1=\"${y - 4}\" y2=\"${y - 4}\"/><text class=\"tip-name\" x=\"30\" y=\"${y}\">${escape(s.name)}</text><text class=\"tip-value\" x=\"${fixed(valueX, 1)}\" y=\"${y}\" text-anchor=\"end\">${escape(p.value)}</text>${detail}"
+    let detail = p.detail.empty? then "" else $`<text class="tip-detail${toneClass(p.tone)}" x="${fixed(valueX + 12.0, 1)}" y="${y}">${escape(p.detail)}</text>`
+    $`<line class="swatch series-${s.hue}" x1="12" x2="22" y1="${y - 4}" y2="${y - 4}"/><text class="tip-name" x="30" y="${y}">${escape(s.name)}</text><text class="tip-value" x="${fixed(valueX, 1)}" y="${y}" text-anchor="end">${escape(p.value)}</text>${detail}`
   end
 
-  "<g class=\"tip\" transform=\"translate(${fixed(x, 1)},${TOP})\"><rect class=\"tip-box\" width=\"${fixed(width, 1)}\" height=\"${height}\" rx=\"8\"/><text class=\"tip-title\" x=\"12\" y=\"20\">${escape(title)}</text>${lines.join("")}</g>"
+  $`<g class="tip" transform="translate(${fixed(x, 1)},${TOP})"><rect class="tip-box" width="${fixed(width, 1)}" height="${height}" rx="8"/><text class="tip-title" x="12" y="20">${escape(title)}</text>${lines.join("")}</g>`
 end
 
 # A hover target per session, the full plot height and as wide as the space
@@ -277,11 +277,11 @@ let columns(chart: Chart, bounds: (Float, Float)) -> String do
     let from = (at - half).max(LEFT.to(Float).or(0.0))
     let to = (at + half).min((WIDTH - RIGHT).to(Float).or(0.0))
     let focus = rows.map do |(s, p)|
-      "<circle class=\"focus series-${s.hue}\" cx=\"${fixed(at, 1)}\" cy=\"${fixed(yPixel(p.y, chart, bounds), 1)}\" r=\"6\"/>"
+      $`<circle class="focus series-${s.hue}" cx="${fixed(at, 1)}" cy="${fixed(yPixel(p.y, chart, bounds), 1)}" r="6"/>`
     end
     let label = rows.map { |(s, p)| "${s.name} ${p.value} ${p.detail}" }.join(", ")
 
-    rows.empty? then "" else "<g class=\"column\" tabindex=\"0\" aria-label=\"${escape(chart.labels.at(index).or(""))}: ${escape(label)}\"><rect class=\"hit\" x=\"${fixed(from, 1)}\" y=\"${TOP}\" width=\"${fixed(to - from, 1)}\" height=\"${HEIGHT - TOP - BOTTOM}\"/><line class=\"crosshair\" x1=\"${fixed(at, 1)}\" x2=\"${fixed(at, 1)}\" y1=\"${TOP}\" y2=\"${HEIGHT - BOTTOM}\"/>${focus.join("")}${card(chart, index, at, rows)}</g>"
+    rows.empty? then "" else $`<g class="column" tabindex="0" aria-label="${escape(chart.labels.at(index).or(""))}: ${escape(label)}"><rect class="hit" x="${fixed(from, 1)}" y="${TOP}" width="${fixed(to - from, 1)}" height="${HEIGHT - TOP - BOTTOM}"/><line class="crosshair" x1="${fixed(at, 1)}" x2="${fixed(at, 1)}" y1="${TOP}" y2="${HEIGHT - BOTTOM}"/>${focus.join("")}${card(chart, index, at, rows)}</g>`
   end.join("")
 end
 
@@ -296,7 +296,7 @@ let render(chart: Chart) -> String do
     endLabels(chart, bounds),
     columns(chart, bounds)
   ].join("")
-  let svg = "<svg viewBox=\"0 0 ${WIDTH} ${HEIGHT}\" role=\"img\" aria-label=\"${escape(chart.title)}\">${body}</svg>"
+  let svg = $`<svg viewBox="0 0 ${WIDTH} ${HEIGHT}" role="img" aria-label="${escape(chart.title)}">${body}</svg>`
 
-  "<figure class=\"chart\"><figcaption>${escape(chart.title)}</figcaption>${legend(chart)}${svg}</figure>"
+  $`<figure class="chart"><figcaption>${escape(chart.title)}</figcaption>${legend(chart)}${svg}</figure>`
 end

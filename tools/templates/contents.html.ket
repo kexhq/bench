@@ -1,0 +1,17 @@
+---
+params: [overview: [(String, String)], benchmarks: [Suite.Benchmark]]
+---
+<nav class="toc" aria-label="Contents">
+  <p class="toc-heading">Kex over time</p>
+  <ul>
+    <% overview.map do |id, title| %>
+      <li><a href="#<%= id %>"><%= title %></a></li>
+    <% end %>
+  </ul>
+  <p class="toc-heading">Benchmarks</p>
+  <ul class="toc-benchmarks">
+    <% benchmarks.map do |benchmark| %>
+      <li><a href="#<%= benchmark.name %>"><%= benchmark.name %></a></li>
+    <% end %>
+  </ul>
+</nav>

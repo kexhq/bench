@@ -40,7 +40,7 @@ foul kernel(hops: Integer) -> Integer do
 end
 
 main(args) do
-  let hops = args.first.into { |a| a.to(Integer) }.or(500000)
+  let hops = args.first.to(Integer).or(500_000)
   kernel(hops)
   let started = Time.monotonicNanos()
   let finisher = kernel(hops)

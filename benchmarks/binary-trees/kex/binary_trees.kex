@@ -29,7 +29,7 @@ let kernel(n: Integer) -> [String] do
 end
 
 main(args) do
-  let n = args.first.into { |a| a.to(Integer) }.or(16)
+  let n = args.first.to(Integer).or(16)
   kernel(n)
   let started = Time.monotonicNanos()
   let lines = kernel(n)
