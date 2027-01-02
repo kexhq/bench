@@ -312,7 +312,11 @@ as `kex@head`'s, compiled with `-P browser` (run with Node's default flags) and
 backends are experimental. An entry the compiler refuses with `KEXEB-0041`, as
 using something the backend lacks, is left out and is not a failure; it joins
 by itself once the backend supports it. An entry that fails any other way is
-recorded as one failure and not run again in that session. The result file
+recorded as one failure and not run again in that session. In the daily session
+that includes a kex-native entry that uses more than 10 GB of memory, which a
+control group stops in the warmup round; the measured rounds run without one.
+Otherwise a single entry can use up the runner's 16 GB and end the session
+without a result, as on 2027-01-02. The result file
 lists refusals under `unsupported`, and a benchmark's section says which backend
 the latest session is missing, and why. They have a
 second chart per benchmark, with kex-beam and the native languages, and have no `kex@prev` counterpart, and their compile
